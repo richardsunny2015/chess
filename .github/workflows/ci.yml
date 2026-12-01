@@ -16,9 +16,10 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal --component rustfmt --component clippy
           rustup default stable
+          cargo install cargo-insta
       - name: Check formatting
         run: cargo fmt --all -- --check
       - name: Check lints
         run: cargo clippy --locked --all-targets --all-features -- -D warnings
       - name: Test
-        run: cargo test --locked --all-features
+        run: cargo insta test
