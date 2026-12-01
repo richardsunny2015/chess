@@ -106,7 +106,7 @@ impl<'a> TryFrom<&'a str> for Move {
             is_take,
             start_position: Move::to_position(start),
             end_position: Move::to_position(end),
-            piece: piece,
+            piece,
         })
     }
 }
@@ -255,14 +255,10 @@ impl Board {
     fn make_move(&mut self, chess_move: &str) -> Result<()> {
         let next_move = Move::try_from(chess_move)?;
         // validation
-        if let Err(msg) = self.validate(next_move) {
-            return Err(msg);
-        }
+        self.validate(next_move)?;
 
         // move piece
-        if let Err(msg) = self.move_piece(next_move) {
-            return Err(msg);
-        }
+        self.move_piece(next_move)?;
 
         self.update_board_states();
         self.white_turn = !self.white_turn;
@@ -284,8 +280,8 @@ impl Default for Board {
         Self {
             white: white_pieces.pawn_board | white_pieces.knight_board,
             black: black_pieces.pawn_board | black_pieces.knight_board,
-            white_pieces: white_pieces,
-            black_pieces: black_pieces,
+            white_pieces,
+            black_pieces,
             white_turn: true,
             last_move: Move::default(),
         }
