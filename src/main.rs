@@ -9,12 +9,20 @@ const RANK: u64 = 8;
 enum Pieces {
     Pawn,
     Knight,
+    King,
+    Rook,
+    Bishop,
+    Queen
 }
 
 #[derive(Copy, Clone)]
 struct PieceBoard {
     pawn_board: Bitboard,
     knight_board: Bitboard,
+    king_board: Bitboard,
+    rook_board: Bitboard,
+    bishop_board: Bitboard,
+    queen_board: Bitboard,
 }
 
 struct Board {
@@ -41,10 +49,26 @@ impl Board {
                     print!("\x1b[32mP\x1b[0m ");
                 } else if self.white_pieces.knight_board.0 & mask != 0 {
                     print!("\x1b[32mN\x1b[0m ");
+                } else if self.white_pieces.king_board.0 & mask != 0 {
+                    print!("\x1b[32mK\x1b[0m ");
+                } else if self.white_pieces.queen_board.0 & mask != 0 {
+                    print!("\x1b[32mQ\x1b[0m ");
+                } else if self.white_pieces.rook_board.0 & mask != 0 {
+                    print!("\x1b[32mR\x1b[0m ");
+                } else if self.white_pieces.bishop_board.0 & mask != 0 {
+                    print!("\x1b[32mB\x1b[0m ");
                 } else if self.black_pieces.pawn_board.0 & mask != 0 {
                     print!("\x1b[31mP\x1b[0m ");
                 } else if self.black_pieces.knight_board.0 & mask != 0 {
                     print!("\x1b[31mN\x1b[0m ");
+                } else if self.black_pieces.king_board.0 & mask != 0 {
+                    print!("\x1b[31mK\x1b[0m ");
+                } else if self.black_pieces.queen_board.0 & mask != 0 {
+                    print!("\x1b[31mQ\x1b[0m ");
+                } else if self.black_pieces.rook_board.0 & mask != 0 {
+                    print!("\x1b[31mR\x1b[0m ");
+                } else if self.black_pieces.bishop_board.0 & mask != 0 {
+                    print!("\x1b[31mB\x1b[0m ");
                 } else {
                     print!("0 ");
                 }
@@ -159,6 +183,7 @@ impl Board {
             Pieces::Knight => {
                 todo!()
             }
+            _ => todo!()
         }
 
         // e3 to e3 is invalid
@@ -226,6 +251,7 @@ impl Board {
                 Ok(())
             }
             Pieces::Knight => todo!(),
+            _  => todo!()
         }
     }
     fn update_board_states(&mut self) {
@@ -276,10 +302,18 @@ impl Default for Board {
         let white_pieces = PieceBoard {
             pawn_board: Bitboard::from(0b1111_1111) << RANK,
             knight_board: Bitboard::from(0b0100_0010),
+            king_board: Bitboard::from(0b0001_0000),
+            queen_board: Bitboard::from(0b0000_1000),
+            bishop_board: Bitboard::from(0b0010_0100),
+            rook_board: Bitboard::from(0b1000_0001)
         };
         let black_pieces = PieceBoard {
             pawn_board: Bitboard::from(0b1111_1111) << (RANK * 6),
             knight_board: Bitboard::from(0b0100_0010) << (RANK * 7),
+            king_board: Bitboard::from(0b0001_0000) << (RANK * 7),
+            queen_board: Bitboard::from(0b0000_1000) << (RANK * 7),
+            bishop_board: Bitboard::from(0b0010_0100) << (RANK * 7),
+            rook_board: Bitboard::from(0b1000_0001) << (RANK * 7)
         };
         Self {
             white: white_pieces.pawn_board | white_pieces.knight_board,
