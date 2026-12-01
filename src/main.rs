@@ -5,10 +5,23 @@ use crate::bitboard::Bitboard;
 mod bitboard;
 
 const RANK: u64 = 8;
+#[derive(Clone, PartialEq, Copy)]
+enum Pieces {
+    Pawn,
+    Knight,
+}
+
+#[derive(Copy, Clone)]
+struct PieceBoard {
+    pawn_board: Bitboard,
+    knight_board: Bitboard,
+}
 
 struct Board {
     white: Bitboard,
     black: Bitboard,
+    white_pieces: PieceBoard,
+    black_pieces: PieceBoard,
 
     white_turn: bool,
     last_move: Move,
@@ -47,6 +60,7 @@ struct Move {
     //          e  4 = 20
     start_position: Bitboard,
     end_position: Bitboard,
+    piece: Pieces,
 }
 
 impl Move {
@@ -64,6 +78,7 @@ impl Default for Move {
             is_take: false,
             start_position: Bitboard::from(0),
             end_position: Bitboard::from(0),
+            piece: Pieces::Pawn, // may need to change this
         }
     }
 }
@@ -74,9 +89,15 @@ impl<'a> TryFrom<&'a str> for Move {
     fn try_from(value: &'a str) -> Result<Self> {
         // how do we parse into a move
         let mut parts = value.split_ascii_whitespace();
-        let start = parts.next().ok_or_else(|| anyhow!("expected start"))?;
+        let mut start = parts.next().ok_or_else(|| anyhow!("expected start"))?;
         let mut end = parts.next().ok_or_else(|| anyhow!("expected end"))?;
         let is_take = end == "take";
+        let piece = if start.starts_with("N") {
+            (_, start) = start.split_at(1);
+            Pieces::Knight
+        } else {
+            Pieces::Pawn
+        };
         if is_take {
             end = parts.next().ok_or_else(|| anyhow!("expected end"))?;
         }
@@ -85,116 +106,186 @@ impl<'a> TryFrom<&'a str> for Move {
             is_take,
             start_position: Move::to_position(start),
             end_position: Move::to_position(end),
+            piece: piece,
         })
     }
 }
 
 impl Board {
-    fn make_move(&mut self, chess_move: &str) -> Result<()> {
-        let next_move = Move::try_from(chess_move)?;
-
+    fn validate(&self, next_move: Move) -> Result<()> {
         let Move {
             is_take,
             start_position,
             end_position,
+            piece,
+        } = next_move;
+        let start_rank = start_position.0.trailing_zeros() / 8;
+        let end_rank = end_position.0.trailing_zeros() / 8;
+
+        match piece {
+            Pieces::Pawn => {
+                ensure!(start_position != end_position, "you must move");
+
+                // you can't go backwards
+
+                if self.white_turn {
+                    ensure!(start_rank < end_rank, "white can't go backwards");
+                } else {
+                    ensure!(start_rank > end_rank, "black can't go backwards");
+                }
+
+                ensure!(
+                    is_take || (end_position & (self.black | self.white)).0 == 0,
+                    "can't go to an occupied position"
+                );
+
+                // you must be jumping from a valid square
+                let side = if self.white_turn {
+                    self.white_pieces.pawn_board
+                } else {
+                    self.black_pieces.pawn_board
+                };
+
+                ensure!(
+                    (side & start_position).0 > 0,
+                    "you must jump from a valid square"
+                );
+                Ok(())
+            }
+            Pieces::Knight => {
+                todo!()
+            }
+        }
+
+        // e3 to e3 is invalid
+    }
+    fn move_piece(&mut self, next_move: Move) -> Result<()> {
+        let Move {
+            is_take,
+            start_position,
+            end_position,
+            piece,
         } = next_move;
 
-        // validation
-        {
-            let start_rank = start_position.0.trailing_zeros() / 8;
-            let end_rank = end_position.0.trailing_zeros() / 8;
+        match piece {
+            Pieces::Pawn => {
+                // we have our white pieces (wp)
+                // we work backwards
+                // if it's going to e4, it must be either in e3 or e2
+                //
+                // 1. we check if wp bits are set at e3 or e2 (wp & (e3 or e2))
+                // if false => illegal move
+                //
+                // 2. update the position
+                // wp & ((at start_position = 0) | (at end_position = 1))
 
-            // e3 to e3 is invalid
-            ensure!(start_position != end_position, "you must move");
+                let (side, opp) = if self.white_turn {
+                    (&mut self.white_pieces.pawn_board, &mut self.black)
+                } else {
+                    (&mut self.black_pieces.pawn_board, &mut self.white)
+                };
 
-            // you can't go backwards
+                if is_take {
+                    if *side & start_position == 0 {
+                        bail!("invalid start position");
+                    }
 
-            if self.white_turn {
-                ensure!(start_rank < end_rank, "white can't go backwards");
-            } else {
-                ensure!(start_rank > end_rank, "black can't go backwards");
+                    let (forward, enp) = if self.white_turn {
+                        (start_position << RANK, end_position >> RANK)
+                    } else {
+                        (start_position >> RANK, end_position << RANK)
+                    };
+                    let diag0 = forward << 1;
+                    let diag1 = forward >> 1;
+
+                    if end_position != diag0 && end_position != diag1 {
+                        bail!("invalid taking move");
+                    }
+
+                    // check that the opponent is there to be taken
+                    if *opp & end_position != 0 {
+                        // normal take, fine
+                        *side ^= start_position | end_position;
+                        *opp ^= end_position;
+                    } else if *opp & enp & self.last_move.end_position != 0 {
+                        // en passant take, fine
+                        *side ^= start_position | end_position;
+                        *opp ^= self.last_move.end_position;
+                    } else {
+                        bail!("invalid take position");
+                    }
+                } else {
+                    let mask = start_position | end_position;
+                    *side ^= mask;
+                }
+
+                Ok(())
             }
-
-            ensure!(
-                is_take || (end_position & (self.black | self.white)).0 == 0,
-                "can't go to an occupied position"
-            );
-
-            // you must be jumping from a valid square
-            let side = if self.white_turn {
-                self.white
-            } else {
-                self.black
-            };
-
-            ensure!(
-                (side & start_position).0 > 0,
-                "you must jump from a valid square"
-            );
+            Pieces::Knight => todo!(),
         }
+    }
+    fn update_board_states(&mut self) {
+        // updates to current side are made to piece boards so
+        // the side board needs to update from the piece boards for current
 
-        // we have our white pieces (wp)
-        // we work backwards
-        // if it's going to e4, it must be either in e3 or e2
-        //
-        // 1. we check if wp bits are set at e3 or e2 (wp & (e3 or e2))
-        // if false => illegal move
-        //
-        // 2. update the position
-        // wp & ((at start_position = 0) | (at end_position = 1))
+        // updates to opp side (as in takes done by the current side)
+        // are made to the side board so the piece boards need to be updated for opp
 
-        let (side, opp) = if self.white_turn {
-            (&mut self.white, &mut self.black)
+        let (current_side, opp_side, current_pieces, opp_pieces) = if self.white_turn {
+            (
+                &mut self.white,
+                &mut self.black,
+                &mut self.white_pieces,
+                &mut self.black_pieces,
+            )
         } else {
-            (&mut self.black, &mut self.white)
+            (
+                &mut self.black,
+                &mut self.white,
+                &mut self.black_pieces,
+                &mut self.white_pieces,
+            )
         };
 
-        if is_take {
-            if *side & start_position == 0 {
-                bail!("invalid start position");
-            }
+        *current_side = current_pieces.pawn_board | current_pieces.knight_board;
 
-            let (forward, enp) = if self.white_turn {
-                (start_position << RANK, end_position >> RANK)
-            } else {
-                (start_position >> RANK, end_position << RANK)
-            };
-            let diag0 = forward << 1;
-            let diag1 = forward >> 1;
-
-            if end_position != diag0 && end_position != diag1 {
-                bail!("invalid taking move");
-            }
-
-            // check that the opponent is there to be taken
-            if *opp & end_position != 0 {
-                // normal take, fine
-                *side ^= start_position | end_position;
-                *opp ^= end_position;
-            } else if *opp & enp & self.last_move.end_position != 0 {
-                // en passant take, fine
-                *side ^= start_position | end_position;
-                *opp ^= self.last_move.end_position;
-            } else {
-                bail!("invalid take position");
-            }
-        } else {
-            let mask = start_position | end_position;
-            *side ^= mask;
+        opp_pieces.pawn_board &= *opp_side;
+        opp_pieces.knight_board &= *opp_side;
+    }
+    fn make_move(&mut self, chess_move: &str) -> Result<()> {
+        let next_move = Move::try_from(chess_move)?;
+        // validation
+        if let Err(msg) = self.validate(next_move) {
+            return Err(msg);
         }
 
+        // move piece
+        if let Err(msg) = self.move_piece(next_move) {
+            return Err(msg);
+        }
+
+        self.update_board_states();
         self.white_turn = !self.white_turn;
         self.last_move = next_move;
-
         Ok(())
     }
 }
 
 impl Default for Board {
     fn default() -> Self {
+        let white_pieces = PieceBoard {
+            pawn_board: Bitboard::from(0b1111_1111) << RANK,
+            knight_board: Bitboard::from(0b0100_0010),
+        };
+        let black_pieces = PieceBoard {
+            pawn_board: Bitboard::from(0b1111_1111) << (RANK * 6),
+            knight_board: Bitboard::from(0b0100_0010) << (RANK * 7),
+        };
         Self {
-            white: Bitboard::from(0b1111_1111) << RANK,
-            black: Bitboard::from(0b1111_1111) << (RANK * 6),
+            white: white_pieces.pawn_board | white_pieces.knight_board,
+            black: black_pieces.pawn_board | black_pieces.knight_board,
+            white_pieces: white_pieces,
+            black_pieces: black_pieces,
             white_turn: true,
             last_move: Move::default(),
         }
@@ -309,9 +400,19 @@ mod tests {
 
     #[test]
     fn pawn_cannot_move_with_opp_pawn_in_front() {
+        let white_move = Move::to_position("e4");
+        let black_move = Move::to_position("e5");
         let mut board = Board {
-            white: Move::to_position("e4"),
-            black: Move::to_position("e5"),
+            white: white_move,
+            black: black_move,
+            white_pieces: PieceBoard {
+                pawn_board: white_move,
+                knight_board: Bitboard::from(0),
+            },
+            black_pieces: PieceBoard {
+                pawn_board: black_move,
+                knight_board: Bitboard::from(0),
+            },
             white_turn: true,
             last_move: Move::default(),
         };
@@ -338,10 +439,20 @@ mod tests {
 
     #[test]
     fn black_pawn_takes_from_d5_to_e4() {
+        let white_move = Move::to_position("e4");
+        let black_move = Move::to_position("d5");
         let mut board = Board {
-            white: Move::to_position("e4"),
-            black: Move::to_position("d5"),
+            white: white_move,
+            black: black_move,
             white_turn: false,
+            white_pieces: PieceBoard {
+                pawn_board: white_move,
+                knight_board: Bitboard::from(0),
+            },
+            black_pieces: PieceBoard {
+                pawn_board: black_move,
+                knight_board: Bitboard::from(0),
+            },
             last_move: Move::default(),
         };
 
@@ -376,9 +487,19 @@ mod tests {
 
     #[test]
     fn black_pawn_cannot_take_straight_forward() {
+        let white_move = Move::to_position("d4");
+        let black_move = Move::to_position("d5");
         let mut board = Board {
-            white: Move::to_position("d4"),
-            black: Move::to_position("d5"),
+            white: white_move,
+            black: black_move,
+            white_pieces: PieceBoard {
+                pawn_board: white_move,
+                knight_board: Bitboard::from(0),
+            },
+            black_pieces: PieceBoard {
+                pawn_board: black_move,
+                knight_board: Bitboard::from(0),
+            },
             white_turn: false,
             last_move: Move::default(),
         };
@@ -391,9 +512,19 @@ mod tests {
 
     #[test]
     fn white_pawn_takes_en_passant() {
+        let white_move = Move::to_position("e5");
+        let black_move = Move::to_position("d5");
         let mut board = Board {
-            white: Move::to_position("e5"),
-            black: Move::to_position("d5"),
+            white: white_move,
+            black: black_move,
+            white_pieces: PieceBoard {
+                pawn_board: white_move,
+                knight_board: Bitboard::from(0),
+            },
+            black_pieces: PieceBoard {
+                pawn_board: black_move,
+                knight_board: Bitboard::from(0),
+            },
             white_turn: true,
             last_move: Move::try_from("d7 d5").unwrap(),
         };
