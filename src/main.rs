@@ -12,7 +12,7 @@ enum Pieces {
     King,
     Rook,
     Bishop,
-    Queen
+    Queen,
 }
 
 #[derive(Copy, Clone)]
@@ -23,6 +23,19 @@ struct PieceBoard {
     rook_board: Bitboard,
     bishop_board: Bitboard,
     queen_board: Bitboard,
+}
+
+impl Default for PieceBoard {
+    fn default() -> Self {
+        PieceBoard {
+            pawn_board: Bitboard::from(0),
+            knight_board: Bitboard::from(0),
+            rook_board: Bitboard::from(0),
+            king_board: Bitboard::from(0),
+            bishop_board: Bitboard::from(0),
+            queen_board: Bitboard::from(0),
+        }
+    }
 }
 
 struct Board {
@@ -148,12 +161,22 @@ impl Board {
             piece,
         } = next_move;
         let start_rank = start_position.0.trailing_zeros() / 8;
+        let i_start_rank = start_rank as i32;
         let end_rank = end_position.0.trailing_zeros() / 8;
+        let i_end_rank = end_rank as i32;
+        let start_file = start_position.0.trailing_zeros() % 8;
+        let i_start_file = start_file as i32;
+        let end_file = end_position.0.trailing_zeros() % 8;
+        let i_end_file = end_file as i32;
+
+        ensure!(start_position != end_position, "you must move");
+        ensure!(
+            is_take || (end_position & (self.black | self.white)).0 == 0,
+            "can't go to an occupied position"
+        );
 
         match piece {
             Pieces::Pawn => {
-                ensure!(start_position != end_position, "you must move");
-
                 // you can't go backwards
 
                 if self.white_turn {
@@ -161,11 +184,6 @@ impl Board {
                 } else {
                     ensure!(start_rank > end_rank, "black can't go backwards");
                 }
-
-                ensure!(
-                    is_take || (end_position & (self.black | self.white)).0 == 0,
-                    "can't go to an occupied position"
-                );
 
                 // you must be jumping from a valid square
                 let side = if self.white_turn {
@@ -178,14 +196,43 @@ impl Board {
                     (side & start_position).0 > 0,
                     "you must jump from a valid square"
                 );
-                Ok(())
             }
             Pieces::Knight => {
-                todo!()
-            }
-            _ => todo!()
-        }
+                let side = if self.white_turn {
+                    self.white_pieces.knight_board
+                } else {
+                    self.black_pieces.knight_board
+                };
+                ensure!(
+                    (side & start_position).0 > 0,
+                    "you must jump from a valid square"
+                );
 
+                println!("start rank file: {} {}", start_rank, start_file);
+                println!("end rank file: {} {}", end_rank, end_file);
+                ensure!(
+                    // Two up 1 left
+                    (i_end_rank - i_start_rank == 2 && i_start_file - i_end_file == 1)
+                    // Two up 1 right
+                    || (i_end_rank - i_start_rank == 2 && i_end_file - i_start_file == 1)
+                    // Two left 1 up
+                    || (i_end_rank - i_start_rank == 1 && i_start_file - i_end_file == 2)
+                    // Two left 1 down
+                    || (i_start_rank - i_end_rank == 1 && i_start_file - i_end_file == 2)
+                    // Two down 1 left
+                    || (i_start_rank - i_end_rank == 2 && i_start_file - i_end_file == 1)
+                    // Two down 1 right
+                    || (i_start_rank - i_end_rank == 2 && i_end_file - i_start_file == 1)
+                    // Two right 1 up
+                    || (i_end_rank - i_start_rank == 1 && i_end_file - i_start_file == 2)
+                    // Two right 1 down
+                    || (i_start_rank - i_end_rank == 1 && i_end_file - i_start_file == 2),
+                    "you must make valid knight move"
+                )
+            }
+            _ => todo!(),
+        }
+        Ok(())
         // e3 to e3 is invalid
     }
     fn move_piece(&mut self, next_move: Move) -> Result<()> {
@@ -247,12 +294,22 @@ impl Board {
                     let mask = start_position | end_position;
                     *side ^= mask;
                 }
-
-                Ok(())
             }
-            Pieces::Knight => todo!(),
-            _  => todo!()
+            Pieces::Knight => {
+                let (side, opp) = if self.white_turn {
+                    (&mut self.white_pieces.knight_board, &mut self.black)
+                } else {
+                    (&mut self.black_pieces.knight_board, &mut self.white)
+                };
+                if is_take {
+                    ensure!(*opp & end_position != 0, "invalid taking move");
+                    *opp ^= end_position;
+                }
+                *side ^= start_position | end_position;
+            }
+            _ => todo!(),
         }
+        Ok(())
     }
     fn update_board_states(&mut self) {
         // updates to current side are made to piece boards so
@@ -305,7 +362,7 @@ impl Default for Board {
             king_board: Bitboard::from(0b0001_0000),
             queen_board: Bitboard::from(0b0000_1000),
             bishop_board: Bitboard::from(0b0010_0100),
-            rook_board: Bitboard::from(0b1000_0001)
+            rook_board: Bitboard::from(0b1000_0001),
         };
         let black_pieces = PieceBoard {
             pawn_board: Bitboard::from(0b1111_1111) << (RANK * 6),
@@ -313,7 +370,7 @@ impl Default for Board {
             king_board: Bitboard::from(0b0001_0000) << (RANK * 7),
             queen_board: Bitboard::from(0b0000_1000) << (RANK * 7),
             bishop_board: Bitboard::from(0b0010_0100) << (RANK * 7),
-            rook_board: Bitboard::from(0b1000_0001) << (RANK * 7)
+            rook_board: Bitboard::from(0b1000_0001) << (RANK * 7),
         };
         Self {
             white: white_pieces.pawn_board | white_pieces.knight_board,
@@ -442,10 +499,18 @@ mod tests {
             white_pieces: PieceBoard {
                 pawn_board: white_move,
                 knight_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
             },
             black_pieces: PieceBoard {
                 pawn_board: black_move,
                 knight_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
             },
             white_turn: true,
             last_move: Move::default(),
@@ -482,10 +547,18 @@ mod tests {
             white_pieces: PieceBoard {
                 pawn_board: white_move,
                 knight_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
             },
             black_pieces: PieceBoard {
                 pawn_board: black_move,
                 knight_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
             },
             last_move: Move::default(),
         };
@@ -529,10 +602,18 @@ mod tests {
             white_pieces: PieceBoard {
                 pawn_board: white_move,
                 knight_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
             },
             black_pieces: PieceBoard {
                 pawn_board: black_move,
                 knight_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
             },
             white_turn: false,
             last_move: Move::default(),
@@ -554,10 +635,18 @@ mod tests {
             white_pieces: PieceBoard {
                 pawn_board: white_move,
                 knight_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
             },
             black_pieces: PieceBoard {
                 pawn_board: black_move,
                 knight_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
             },
             white_turn: true,
             last_move: Move::try_from("d7 d5").unwrap(),
@@ -568,5 +657,63 @@ mod tests {
         assert_eq!(board.white, Move::to_position("d6"));
         assert_eq!(board.black, Bitboard::from(0));
         assert!(!board.white_turn);
+    }
+    #[test]
+    fn white_knight_jumps_pieces_and_takes_pieces() {
+        let white_knight_move = Move::to_position("b1");
+        let white_pawn = Move::to_position("b2");
+        let black_move = Move::to_position("b7");
+        let mut board = Board {
+            white: white_knight_move,
+            black: black_move,
+            white_pieces: PieceBoard {
+                pawn_board: white_pawn,
+                knight_board: white_knight_move,
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
+            },
+            black_pieces: PieceBoard {
+                pawn_board: black_move,
+                knight_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
+            },
+            white_turn: true,
+            last_move: Move::default(),
+        };
+        board.make_move("Nb1 c3").unwrap();
+
+        insta::assert_debug_snapshot!(board.white | board.black, @"
+
+        0 0 0 0 0 0 0 0
+        0 1 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 0 1 0 0 0 0 0
+        0 1 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        ");
+
+        let _ = board.make_move("b7 b5");
+
+        board.make_move("Nc3 take b5").unwrap();
+
+        insta::assert_debug_snapshot!(board.white | board.black, @"
+
+        0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 1 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 1 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        ");
+
     }
 }
