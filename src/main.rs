@@ -257,6 +257,7 @@ impl Board {
                 } else {
                     self.black_pieces.rook_board
                 };
+                let combined_boards = self.white | self.black;
 
                 ensure!(
                     (side & start_position).0 > 0,
@@ -267,6 +268,38 @@ impl Board {
                     start_rank == end_rank || start_file == end_file,
                     "you must make valid rook move"
                 );
+
+                // check blockers
+                let mut blockers = Bitboard::from(0);
+                // check moves to the left
+                if start_file > end_file {
+                    let diff = start_file - end_file;
+                    for i in 1..diff {
+                        blockers |= start_position >> i.into();
+                    }
+                // check moves to the right
+                } else if start_file < end_file {
+                    let diff = end_file - start_file;
+                    for i in 1..diff {
+                        blockers |= start_position << i.into();
+                    }
+                // check moves above
+                } else if start_rank < end_rank {
+                    let diff = end_rank - start_rank;
+                    for i in 1..diff {
+                        blockers |= start_position << (RANK * i as u64);
+                    }
+                // check moves below
+                } else {
+                    let diff = start_rank - end_rank;
+                    for i in 1..diff {
+                        blockers |= start_position >> (RANK * i as u64);
+                    }
+                }
+                ensure!(
+                    blockers & combined_boards == 0,
+                    "you cannot jump pieces as a rook"
+                )
             }
             _ => todo!(),
         }
