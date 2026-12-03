@@ -301,6 +301,63 @@ impl Board {
                     "you cannot jump pieces as a rook"
                 )
             }
+
+            Pieces::Bishop => {
+                let side = if self.white_turn {
+                    self.white_pieces.bishop_board
+                } else {
+                    self.black_pieces.bishop_board
+                };
+                let combined_boards = self.white | self.black;
+
+                ensure!(
+                    (side & start_position).0 > 0,
+                    "you must jump from a valid square"
+                );
+
+                let rank_diff = (i_start_rank - i_end_rank).abs();
+                let file_diff = (i_start_file - i_end_file).abs();
+
+                ensure!(rank_diff == file_diff, "bishop must move on a diagonal");
+
+                // check blockers
+                let mut blockers = Bitboard::from(0);
+                // Northwest
+                if start_rank < end_rank && start_file > end_file {
+                    for i in 1..rank_diff {
+                        let mut shifted_board = start_position << (RANK * i as u64);
+                        shifted_board >>= i as u64;
+                        blockers |= shifted_board;
+                    }
+                    // Northeast
+                } else if start_rank < end_rank && start_file < end_file {
+                    for i in 1..rank_diff {
+                        let mut shifted_board = start_position << (RANK * i as u64);
+                        shifted_board <<= i as u64;
+                        blockers |= shifted_board;
+                    }
+                    // Southwest
+                } else if start_rank > end_rank && start_file > end_file {
+                    for i in 1..rank_diff {
+                        let mut shifted_board = start_position >> (RANK * i as u64);
+                        shifted_board >>= i as u64;
+                        blockers |= shifted_board;
+                    }
+                    // Southeast
+                } else if start_rank > end_rank && start_file < end_file {
+                    for i in 1..rank_diff {
+                        let mut shifted_board = start_position >> (RANK * i as u64);
+                        shifted_board <<= i as u64;
+                        blockers |= shifted_board;
+                    }
+                } else {
+                    bail!("invalid bishop move")
+                }
+                ensure!(
+                    blockers & combined_boards == 0,
+                    "you cannot jump pieces as a bishop"
+                )
+            }
             _ => todo!(),
         }
         Ok(())
@@ -385,6 +442,18 @@ impl Board {
                     (&mut self.white_pieces.rook_board, &mut self.black)
                 } else {
                     (&mut self.black_pieces.rook_board, &mut self.white)
+                };
+                if is_take {
+                    ensure!(*opp & end_position != 0, "invalid taking move");
+                    *opp ^= end_position;
+                }
+                *side ^= start_position | end_position;
+            }
+            Pieces::Bishop => {
+                let (side, opp) = if self.white_turn {
+                    (&mut self.white_pieces.bishop_board, &mut self.black)
+                } else {
+                    (&mut self.black_pieces.bishop_board, &mut self.white)
                 };
                 if is_take {
                     ensure!(*opp & end_position != 0, "invalid taking move");
@@ -877,11 +946,88 @@ mod tests {
 
         0 0 0 0 0 0 0 0
         0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
         0 0 0 0 0 1 0 0
         0 0 0 0 0 0 0 0
         0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 1 0
+        0 0 0 0 0 0 0 0
+        ");
+    }
+    #[test]
+    fn bishops_move_correctly() {
+        let white_bishop = Move::to_position("c1");
+        let white_pawn = Move::to_position("b2");
+        let black_pawn = Move::to_position("g7");
+        let black_bishop = Move::to_position("f8");
+        let mut board = Board {
+            white: white_bishop | white_pawn,
+            black: black_pawn | black_bishop,
+            white_pieces: PieceBoard {
+                pawn_board: white_pawn,
+                knight_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: white_bishop,
+                rook_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
+            },
+            black_pieces: PieceBoard {
+                pawn_board: black_pawn,
+                knight_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                bishop_board: black_bishop,
+                queen_board: Bitboard::from(0),
+            },
+            white_turn: true,
+            last_move: Move::default(),
+        };
+        // blocked
+        assert!(board.make_move("Bc1 a3").is_err());
+        // not diagonal
+        assert!(board.make_move("Bc1 e4").is_err());
+        board.make_move("Bc1 e3").unwrap();
+
+        insta::assert_debug_snapshot!(board.white | board.black, @"
+
+        0 0 0 0 0 1 0 0
+        0 0 0 0 0 0 1 0
+        0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 0 0 0 1 0 0 0
+        0 1 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        ");
+
+        // blocked
+        assert!(board.make_move("Bf8 h6").is_err());
+
+        board.make_move("Bf8 c5").unwrap();
+
+        insta::assert_debug_snapshot!(board.white | board.black, @"
+
         0 0 0 0 0 0 0 0
         0 0 0 0 0 0 1 0
+        0 0 0 0 0 0 0 0
+        0 0 1 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 0 0 0 1 0 0 0
+        0 1 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        ");
+
+        board.make_move("Be3 take c5").unwrap();
+
+        insta::assert_debug_snapshot!(board.white | board.black, @"
+
+        0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 1 0
+        0 0 0 0 0 0 0 0
+        0 0 1 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 0 0 0 0 0 0 0
+        0 1 0 0 0 0 0 0
         0 0 0 0 0 0 0 0
         ");
     }

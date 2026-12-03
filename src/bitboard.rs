@@ -1,6 +1,6 @@
 use std::{
     fmt::Debug,
-    ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXorAssign, Shl, Shr},
+    ops::{BitAnd, BitAndAssign, BitOr, BitOrAssign, BitXorAssign, Shl, ShlAssign, Shr, ShrAssign},
 };
 
 /// A `BitBoard` is just an abstraction over a u64
@@ -66,11 +66,23 @@ impl Shl<u64> for Bitboard {
     }
 }
 
+impl ShlAssign<u64> for Bitboard {
+    fn shl_assign(&mut self, rhs: u64) {
+        self.0 <<= rhs;
+    }
+}
+
 impl Shr<u64> for Bitboard {
     type Output = Self;
 
     fn shr(self, rhs: u64) -> Self::Output {
         Self(self.0 >> rhs)
+    }
+}
+
+impl ShrAssign<u64> for Bitboard {
+    fn shr_assign(&mut self, rhs: u64) {
+        self.0 >>= rhs
     }
 }
 
