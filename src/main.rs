@@ -106,6 +106,35 @@ impl Board {
     }
 }
 
+#[derive(Clone, PartialEq, Copy)]
+struct MoveCoord {
+    start_rank: u32,
+    start_file: u32,
+    end_rank: u32,
+    end_file: u32,
+}
+
+impl MoveCoord {
+    fn generate_coord(start_position: Bitboard, end_position: Bitboard) -> Self {
+        let start_rank = start_position.0.trailing_zeros() / 8;
+        let end_rank = end_position.0.trailing_zeros() / 8;
+        let start_file = start_position.0.trailing_zeros() % 8;
+        let end_file = end_position.0.trailing_zeros() % 8;
+        Self {
+            start_rank,
+            end_rank,
+            start_file,
+            end_file,
+        }
+    }
+    fn get_rank_diff(self) -> i32 {
+        (self.start_rank as i32 - self.end_rank as i32).abs()
+    }
+    fn get_file_diff(self) -> i32 {
+        (self.start_file as i32 - self.end_file as i32).abs()
+    }
+}
+
 #[derive(Clone, Copy, PartialEq)]
 struct Move {
     is_take: bool,
@@ -113,6 +142,7 @@ struct Move {
     start_position: Bitboard,
     end_position: Bitboard,
     piece: Pieces,
+    move_coord: MoveCoord,
 }
 
 impl Move {
@@ -131,8 +161,111 @@ impl Default for Move {
             start_position: Bitboard::from(0),
             end_position: Bitboard::from(0),
             piece: Pieces::Pawn, // may need to change this
+            move_coord: MoveCoord {
+                start_rank: 0,
+                start_file: 0,
+                end_rank: 0,
+                end_file: 0,
+            },
         }
     }
+}
+
+// generates bishop movement towards end position
+// assumes bishop validation is done
+fn generate_bishop_movement_board(next_move: Move) -> Bitboard {
+    let Move {
+        is_take: _,
+        start_position,
+        end_position: _,
+        piece: _,
+        move_coord,
+    } = next_move;
+    let MoveCoord {
+        start_rank,
+        start_file,
+        end_rank,
+        end_file,
+    } = move_coord;
+
+    // check blockers
+    let mut movement_board = Bitboard::from(0);
+    let rank_diff = move_coord.get_rank_diff();
+    // Northwest
+    if start_rank < end_rank && start_file > end_file {
+        for i in 1..rank_diff {
+            let mut shifted_board = start_position << (RANK * i as u64);
+            shifted_board >>= i as u64;
+            movement_board |= shifted_board;
+        }
+        // Northeast
+    } else if start_rank < end_rank && start_file < end_file {
+        for i in 1..rank_diff {
+            let mut shifted_board = start_position << (RANK * i as u64);
+            shifted_board <<= i as u64;
+            movement_board |= shifted_board;
+        }
+        // Southwest
+    } else if start_rank > end_rank && start_file > end_file {
+        for i in 1..rank_diff {
+            let mut shifted_board = start_position >> (RANK * i as u64);
+            shifted_board >>= i as u64;
+            movement_board |= shifted_board;
+        }
+        // Southeast
+    } else if start_rank > end_rank && start_file < end_file {
+        for i in 1..rank_diff {
+            let mut shifted_board = start_position >> (RANK * i as u64);
+            shifted_board <<= i as u64;
+            movement_board |= shifted_board;
+        }
+    }
+    movement_board
+}
+
+// generates rook movement towards end position
+// assumes rook validation is done
+fn generate_rook_movement_board(next_move: Move) -> Bitboard {
+    let Move {
+        is_take: _,
+        start_position,
+        end_position: _,
+        piece: _,
+        move_coord,
+    } = next_move;
+    let MoveCoord {
+        start_rank,
+        start_file,
+        end_rank,
+        end_file,
+    } = move_coord;
+    let mut movement_board = Bitboard::from(0);
+    // check moves to the left
+    if start_file > end_file {
+        let diff = start_file - end_file;
+        for i in 1..diff {
+            movement_board |= start_position >> i.into();
+        }
+    // check moves to the right
+    } else if start_file < end_file {
+        let diff = end_file - start_file;
+        for i in 1..diff {
+            movement_board |= start_position << i.into();
+        }
+    // check moves above
+    } else if start_rank < end_rank {
+        let diff = end_rank - start_rank;
+        for i in 1..diff {
+            movement_board |= start_position << (RANK * i as u64);
+        }
+    // check moves below
+    } else {
+        let diff = start_rank - end_rank;
+        for i in 1..diff {
+            movement_board |= start_position >> (RANK * i as u64);
+        }
+    }
+    movement_board
 }
 
 impl<'a> TryFrom<&'a str> for Move {
@@ -166,11 +299,16 @@ impl<'a> TryFrom<&'a str> for Move {
             end = parts.next().ok_or_else(|| anyhow!("expected end"))?;
         }
 
+        let start_position = Move::to_position(start);
+        let end_position = Move::to_position(end);
+        let move_coord = MoveCoord::generate_coord(start_position, end_position);
+
         Ok(Move {
             is_take,
-            start_position: Move::to_position(start),
-            end_position: Move::to_position(end),
+            start_position,
+            end_position,
             piece,
+            move_coord,
         })
     }
 }
@@ -182,14 +320,19 @@ impl Board {
             start_position,
             end_position,
             piece,
+            move_coord,
         } = next_move;
-        let start_rank = start_position.0.trailing_zeros() / 8;
+
+        let MoveCoord {
+            start_rank,
+            start_file,
+            end_rank,
+            end_file,
+        } = move_coord;
+
         let i_start_rank = start_rank as i32;
-        let end_rank = end_position.0.trailing_zeros() / 8;
         let i_end_rank = end_rank as i32;
-        let start_file = start_position.0.trailing_zeros() % 8;
         let i_start_file = start_file as i32;
-        let end_file = end_position.0.trailing_zeros() % 8;
         let i_end_file = end_file as i32;
 
         ensure!(start_position != end_position, "you must move");
@@ -270,34 +413,10 @@ impl Board {
                 );
 
                 // check blockers
-                let mut blockers = Bitboard::from(0);
-                // check moves to the left
-                if start_file > end_file {
-                    let diff = start_file - end_file;
-                    for i in 1..diff {
-                        blockers |= start_position >> i.into();
-                    }
-                // check moves to the right
-                } else if start_file < end_file {
-                    let diff = end_file - start_file;
-                    for i in 1..diff {
-                        blockers |= start_position << i.into();
-                    }
-                // check moves above
-                } else if start_rank < end_rank {
-                    let diff = end_rank - start_rank;
-                    for i in 1..diff {
-                        blockers |= start_position << (RANK * i as u64);
-                    }
-                // check moves below
-                } else {
-                    let diff = start_rank - end_rank;
-                    for i in 1..diff {
-                        blockers |= start_position >> (RANK * i as u64);
-                    }
-                }
+                let movement_board = generate_rook_movement_board(next_move);
+
                 ensure!(
-                    blockers & combined_boards == 0,
+                    movement_board & combined_boards == 0,
                     "you cannot jump pieces as a rook"
                 )
             }
@@ -315,48 +434,55 @@ impl Board {
                     "you must jump from a valid square"
                 );
 
-                let rank_diff = (i_start_rank - i_end_rank).abs();
-                let file_diff = (i_start_file - i_end_file).abs();
-
-                ensure!(rank_diff == file_diff, "bishop must move on a diagonal");
-
-                // check blockers
-                let mut blockers = Bitboard::from(0);
-                // Northwest
-                if start_rank < end_rank && start_file > end_file {
-                    for i in 1..rank_diff {
-                        let mut shifted_board = start_position << (RANK * i as u64);
-                        shifted_board >>= i as u64;
-                        blockers |= shifted_board;
-                    }
-                    // Northeast
-                } else if start_rank < end_rank && start_file < end_file {
-                    for i in 1..rank_diff {
-                        let mut shifted_board = start_position << (RANK * i as u64);
-                        shifted_board <<= i as u64;
-                        blockers |= shifted_board;
-                    }
-                    // Southwest
-                } else if start_rank > end_rank && start_file > end_file {
-                    for i in 1..rank_diff {
-                        let mut shifted_board = start_position >> (RANK * i as u64);
-                        shifted_board >>= i as u64;
-                        blockers |= shifted_board;
-                    }
-                    // Southeast
-                } else if start_rank > end_rank && start_file < end_file {
-                    for i in 1..rank_diff {
-                        let mut shifted_board = start_position >> (RANK * i as u64);
-                        shifted_board <<= i as u64;
-                        blockers |= shifted_board;
-                    }
-                } else {
-                    bail!("invalid bishop move")
-                }
                 ensure!(
-                    blockers & combined_boards == 0,
+                    move_coord.get_rank_diff() == move_coord.get_file_diff(),
+                    "bishop must move on a diagonal"
+                );
+
+                let movement_board = generate_bishop_movement_board(next_move);
+
+                ensure!(
+                    movement_board & combined_boards == 0,
                     "you cannot jump pieces as a bishop"
                 )
+            }
+            Pieces::Queen => {
+                let side = if self.white_turn {
+                    self.white_pieces.queen_board
+                } else {
+                    self.black_pieces.queen_board
+                };
+                let combined_boards = self.white | self.black;
+
+                ensure!(
+                    (side & start_position).0 > 0,
+                    "you must jump from a valid square"
+                );
+
+                let is_bishop_like_move = move_coord.get_rank_diff() == move_coord.get_file_diff();
+                let is_rook_like_move = start_rank == end_rank || start_file == end_file;
+
+                ensure!(
+                    is_bishop_like_move || is_rook_like_move,
+                    "invalid queen move"
+                );
+
+                if is_bishop_like_move {
+                    let movement_board = generate_bishop_movement_board(next_move);
+
+                    ensure!(
+                        movement_board & combined_boards == 0,
+                        "you cannot jump pieces as a bishop"
+                    )
+                    // is rook instead
+                } else {
+                    let movement_board = generate_rook_movement_board(next_move);
+
+                    ensure!(
+                        movement_board & combined_boards == 0,
+                        "you cannot jump pieces as a rook"
+                    )
+                }
             }
             _ => todo!(),
         }
@@ -369,6 +495,7 @@ impl Board {
             start_position,
             end_position,
             piece,
+            move_coord: _,
         } = next_move;
 
         match piece {
@@ -454,6 +581,18 @@ impl Board {
                     (&mut self.white_pieces.bishop_board, &mut self.black)
                 } else {
                     (&mut self.black_pieces.bishop_board, &mut self.white)
+                };
+                if is_take {
+                    ensure!(*opp & end_position != 0, "invalid taking move");
+                    *opp ^= end_position;
+                }
+                *side ^= start_position | end_position;
+            }
+            Pieces::Queen => {
+                let (side, opp) = if self.white_turn {
+                    (&mut self.white_pieces.queen_board, &mut self.black)
+                } else {
+                    (&mut self.black_pieces.queen_board, &mut self.white)
                 };
                 if is_take {
                     ensure!(*opp & end_position != 0, "invalid taking move");
@@ -1030,5 +1169,34 @@ mod tests {
         0 1 0 0 0 0 0 0
         0 0 0 0 0 0 0 0
         ");
+    }
+    #[test]
+    fn queen_cannot_move_like_knight() {
+        let white_queen = Move::to_position("d1");
+        let black_king = Move::to_position("e8");
+        let mut board = Board {
+            white: white_queen,
+            black: black_king,
+            white_pieces: PieceBoard {
+                pawn_board: Bitboard::from(0),
+                knight_board: Bitboard::from(0),
+                king_board: Bitboard::from(0),
+                rook_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: white_queen,
+            },
+            black_pieces: PieceBoard {
+                pawn_board: Bitboard::from(0),
+                knight_board: Bitboard::from(0),
+                king_board: black_king,
+                rook_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
+            },
+            white_turn: true,
+            last_move: Move::default()
+        };
+        assert!(board.make_move("Qd1 e3").is_err());
+        assert!(board.make_move("Qd1 h1").is_ok());
     }
 }
