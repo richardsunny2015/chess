@@ -1,0 +1,162 @@
+use crate::{bitboard::Bitboard, constants::{Pieces, RANK}};
+
+#[derive(Clone, PartialEq, Copy)]
+pub(crate) struct MoveCoord {
+    pub(crate) start_rank: u32,
+    pub(crate) start_file: u32,
+    pub(crate) end_rank: u32,
+    pub(crate) end_file: u32,
+}
+
+impl MoveCoord {
+    pub(crate) fn generate_coord(start_position: Bitboard, end_position: Bitboard) -> Self {
+        let start_rank = start_position.0.trailing_zeros() / 8;
+        let end_rank = end_position.0.trailing_zeros() / 8;
+        let start_file = start_position.0.trailing_zeros() % 8;
+        let end_file = end_position.0.trailing_zeros() % 8;
+        Self {
+            start_rank,
+            end_rank,
+            start_file,
+            end_file,
+        }
+    }
+    pub(crate) fn get_rank_diff(self) -> i32 {
+        (self.start_rank as i32 - self.end_rank as i32).abs()
+    }
+    pub(crate) fn get_file_diff(self) -> i32 {
+        (self.start_file as i32 - self.end_file as i32).abs()
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct Move {
+    pub(crate) is_take: bool,
+    pub(crate) start_position: Bitboard,
+    pub(crate) end_position: Bitboard,
+    pub(crate) piece: Pieces,
+    pub(crate) move_coord: MoveCoord,
+}
+
+impl Move {
+    pub(crate) fn to_position(s: &str) -> Bitboard {
+        let s_bytes = s.as_bytes();
+        let col: u64 = (s_bytes[0] - b'a').into();
+        let row: u64 = (s_bytes[1] - b'1').into();
+        ((1 << col) << (row * RANK)).into()
+    }
+}
+
+impl Default for Move {
+    fn default() -> Self {
+        Move {
+            is_take: false,
+            start_position: Bitboard::from(0),
+            end_position: Bitboard::from(0),
+            piece: Pieces::Pawn, // may need to change this
+            move_coord: MoveCoord {
+                start_rank: 0,
+                start_file: 0,
+                end_rank: 0,
+                end_file: 0,
+            },
+        }
+    }
+}
+
+// generates bishop movement towards end position
+// assumes bishop validation is done
+pub(crate) fn generate_bishop_movement_board(next_move: Move) -> Bitboard {
+    let Move {
+        is_take: _,
+        start_position,
+        end_position: _,
+        piece: _,
+        move_coord,
+    } = next_move;
+    let MoveCoord {
+        start_rank,
+        start_file,
+        end_rank,
+        end_file,
+    } = move_coord;
+
+    // check blockers
+    let mut movement_board = Bitboard::from(0);
+    let rank_diff = move_coord.get_rank_diff();
+    // Northwest
+    if start_rank < end_rank && start_file > end_file {
+        for i in 1..rank_diff {
+            let mut shifted_board = start_position << (RANK * i as u64);
+            shifted_board >>= i as u64;
+            movement_board |= shifted_board;
+        }
+        // Northeast
+    } else if start_rank < end_rank && start_file < end_file {
+        for i in 1..rank_diff {
+            let mut shifted_board = start_position << (RANK * i as u64);
+            shifted_board <<= i as u64;
+            movement_board |= shifted_board;
+        }
+        // Southwest
+    } else if start_rank > end_rank && start_file > end_file {
+        for i in 1..rank_diff {
+            let mut shifted_board = start_position >> (RANK * i as u64);
+            shifted_board >>= i as u64;
+            movement_board |= shifted_board;
+        }
+        // Southeast
+    } else if start_rank > end_rank && start_file < end_file {
+        for i in 1..rank_diff {
+            let mut shifted_board = start_position >> (RANK * i as u64);
+            shifted_board <<= i as u64;
+            movement_board |= shifted_board;
+        }
+    }
+    movement_board
+}
+
+// generates rook movement towards end position
+// assumes rook validation is done
+pub(crate) fn generate_rook_movement_board(next_move: Move) -> Bitboard {
+    let Move {
+        is_take: _,
+        start_position,
+        end_position: _,
+        piece: _,
+        move_coord,
+    } = next_move;
+    let MoveCoord {
+        start_rank,
+        start_file,
+        end_rank,
+        end_file,
+    } = move_coord;
+    let mut movement_board = Bitboard::from(0);
+    // check moves to the left
+    if start_file > end_file {
+        let diff = start_file - end_file;
+        for i in 1..diff {
+            movement_board |= start_position >> i.into();
+        }
+    // check moves to the right
+    } else if start_file < end_file {
+        let diff = end_file - start_file;
+        for i in 1..diff {
+            movement_board |= start_position << i.into();
+        }
+    // check moves above
+    } else if start_rank < end_rank {
+        let diff = end_rank - start_rank;
+        for i in 1..diff {
+            movement_board |= start_position << (RANK * i as u64);
+        }
+    // check moves below
+    } else {
+        let diff = start_rank - end_rank;
+        for i in 1..diff {
+            movement_board |= start_position >> (RANK * i as u64);
+        }
+    }
+    movement_board
+}
