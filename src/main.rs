@@ -334,6 +334,26 @@ impl Board {
         let i_end_rank = end_rank as i32;
         let i_start_file = start_file as i32;
         let i_end_file = end_file as i32;
+        let side_pieces = if self.white_turn {
+            self.white_pieces
+        } else {
+            self.black_pieces
+        };
+        let piece_board = match piece {
+            Pieces::Pawn => side_pieces.pawn_board,
+            Pieces::Rook => side_pieces.rook_board,
+            Pieces::Knight => side_pieces.knight_board,
+            Pieces::Bishop => side_pieces.bishop_board,
+            Pieces::Queen => side_pieces.queen_board,
+            Pieces::King => side_pieces.king_board,
+        };
+
+        let combined_boards = self.white | self.black;
+
+        ensure!(
+            (piece_board & start_position).0 > 0,
+            "you must move from a valid square"
+        );
 
         ensure!(start_position != end_position, "you must move");
         ensure!(
@@ -350,29 +370,8 @@ impl Board {
                 } else {
                     ensure!(start_rank > end_rank, "black can't go backwards");
                 }
-
-                // you must be jumping from a valid square
-                let side = if self.white_turn {
-                    self.white_pieces.pawn_board
-                } else {
-                    self.black_pieces.pawn_board
-                };
-
-                ensure!(
-                    (side & start_position).0 > 0,
-                    "you must jump from a valid square"
-                );
             }
             Pieces::Knight => {
-                let side = if self.white_turn {
-                    self.white_pieces.knight_board
-                } else {
-                    self.black_pieces.knight_board
-                };
-                ensure!(
-                    (side & start_position).0 > 0,
-                    "you must jump from a valid square"
-                );
 
                 ensure!(
                     // Two up 1 left
@@ -395,17 +394,6 @@ impl Board {
                 );
             }
             Pieces::Rook => {
-                let side = if self.white_turn {
-                    self.white_pieces.rook_board
-                } else {
-                    self.black_pieces.rook_board
-                };
-                let combined_boards = self.white | self.black;
-
-                ensure!(
-                    (side & start_position).0 > 0,
-                    "you must jump from a valid square"
-                );
 
                 ensure!(
                     start_rank == end_rank || start_file == end_file,
@@ -422,17 +410,6 @@ impl Board {
             }
 
             Pieces::Bishop => {
-                let side = if self.white_turn {
-                    self.white_pieces.bishop_board
-                } else {
-                    self.black_pieces.bishop_board
-                };
-                let combined_boards = self.white | self.black;
-
-                ensure!(
-                    (side & start_position).0 > 0,
-                    "you must jump from a valid square"
-                );
 
                 ensure!(
                     move_coord.get_rank_diff() == move_coord.get_file_diff(),
@@ -447,17 +424,6 @@ impl Board {
                 )
             }
             Pieces::Queen => {
-                let side = if self.white_turn {
-                    self.white_pieces.queen_board
-                } else {
-                    self.black_pieces.queen_board
-                };
-                let combined_boards = self.white | self.black;
-
-                ensure!(
-                    (side & start_position).0 > 0,
-                    "you must jump from a valid square"
-                );
 
                 let is_bishop_like_move = move_coord.get_rank_diff() == move_coord.get_file_diff();
                 let is_rook_like_move = start_rank == end_rank || start_file == end_file;
@@ -472,19 +438,31 @@ impl Board {
 
                     ensure!(
                         movement_board & combined_boards == 0,
-                        "you cannot jump pieces as a bishop"
+                        "you cannot jump pieces as a queen"
                     )
-                    // is rook instead
+                    // is rook like move instead
                 } else {
                     let movement_board = generate_rook_movement_board(next_move);
 
                     ensure!(
                         movement_board & combined_boards == 0,
-                        "you cannot jump pieces as a rook"
+                        "you cannot jump pieces as a queen"
                     )
                 }
             }
-            _ => todo!(),
+            Pieces::King => {
+                let rank_diff = move_coord.get_rank_diff();
+                let file_diff = move_coord.get_file_diff();
+                ensure!(
+                    // horizontal
+                    (rank_diff == 0 && file_diff == 1)
+                    // vertical
+                    || (rank_diff == 1 && file_diff == 0)
+                    // diagonal
+                    || (rank_diff == file_diff && rank_diff == 1),
+                    "you must make valid king move"
+                );
+            }
         }
         Ok(())
         // e3 to e3 is invalid
@@ -497,6 +475,21 @@ impl Board {
             piece,
             move_coord: _,
         } = next_move;
+
+        let (side_pieces, opp) = if self.white_turn {
+            (&mut self.white_pieces, &mut self.black)
+        } else {
+            (&mut self.black_pieces, &mut self.white)
+        };
+
+        let piece_board = match piece {
+            Pieces::Pawn => &mut side_pieces.pawn_board,
+            Pieces::Rook => &mut side_pieces.rook_board,
+            Pieces::Knight => &mut side_pieces.knight_board,
+            Pieces::Bishop => &mut side_pieces.bishop_board,
+            Pieces::Queen => &mut side_pieces.queen_board,
+            Pieces::King => &mut side_pieces.king_board,
+        };
 
         match piece {
             Pieces::Pawn => {
@@ -552,55 +545,13 @@ impl Board {
                     *side ^= mask;
                 }
             }
-            Pieces::Knight => {
-                let (side, opp) = if self.white_turn {
-                    (&mut self.white_pieces.knight_board, &mut self.black)
-                } else {
-                    (&mut self.black_pieces.knight_board, &mut self.white)
-                };
+            _ => {
                 if is_take {
                     ensure!(*opp & end_position != 0, "invalid taking move");
                     *opp ^= end_position;
                 }
-                *side ^= start_position | end_position;
-            }
-            Pieces::Rook => {
-                let (side, opp) = if self.white_turn {
-                    (&mut self.white_pieces.rook_board, &mut self.black)
-                } else {
-                    (&mut self.black_pieces.rook_board, &mut self.white)
-                };
-                if is_take {
-                    ensure!(*opp & end_position != 0, "invalid taking move");
-                    *opp ^= end_position;
-                }
-                *side ^= start_position | end_position;
-            }
-            Pieces::Bishop => {
-                let (side, opp) = if self.white_turn {
-                    (&mut self.white_pieces.bishop_board, &mut self.black)
-                } else {
-                    (&mut self.black_pieces.bishop_board, &mut self.white)
-                };
-                if is_take {
-                    ensure!(*opp & end_position != 0, "invalid taking move");
-                    *opp ^= end_position;
-                }
-                *side ^= start_position | end_position;
-            }
-            Pieces::Queen => {
-                let (side, opp) = if self.white_turn {
-                    (&mut self.white_pieces.queen_board, &mut self.black)
-                } else {
-                    (&mut self.black_pieces.queen_board, &mut self.white)
-                };
-                if is_take {
-                    ensure!(*opp & end_position != 0, "invalid taking move");
-                    *opp ^= end_position;
-                }
-                *side ^= start_position | end_position;
-            }
-            _ => todo!(),
+                *piece_board ^= start_position | end_position;
+            },
         }
         Ok(())
     }
@@ -1194,9 +1145,50 @@ mod tests {
                 queen_board: Bitboard::from(0),
             },
             white_turn: true,
-            last_move: Move::default()
+            last_move: Move::default(),
         };
         assert!(board.make_move("Qd1 e3").is_err());
         assert!(board.make_move("Qd1 h1").is_ok());
+    }
+    #[test]
+    fn king_moves_correctly() {
+        let white_king = Move::to_position("e1");
+        let black_king = Move::to_position("e8");
+        let black_pawn = Move::to_position("d4");
+        let mut board = Board {
+            white: white_king,
+            black: black_king | black_pawn,
+            white_pieces: PieceBoard {
+                pawn_board: Bitboard::from(0),
+                knight_board: Bitboard::from(0),
+                king_board: white_king,
+                rook_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
+            },
+            black_pieces: PieceBoard {
+                pawn_board: black_pawn,
+                knight_board: Bitboard::from(0),
+                king_board: black_king,
+                rook_board: Bitboard::from(0),
+                bishop_board: Bitboard::from(0),
+                queen_board: Bitboard::from(0),
+            },
+            white_turn: true,
+            last_move: Move::default(),
+        };
+        // cannot slide
+        assert!(board.make_move("Ke1 e5").is_err());
+
+        // horizontal
+        assert!(board.make_move("Ke1 d1").is_ok());
+        // vertical
+        assert!(board.make_move("Ke8 e7").is_ok());
+        // diagonal
+        assert!(board.make_move("Kd1 e2").is_ok());
+
+        // takes
+        assert!(board.make_move("d4 d3").is_ok());
+        assert!(board.make_move("Ke2 take d3").is_ok());
     }
 }
