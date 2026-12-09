@@ -4,14 +4,14 @@ use crate::{
 use anyhow::{Result, bail, ensure};
 
 #[derive(Copy, Clone)]
-pub(crate) struct Board {
-    pub(crate) white: Bitboard,
-    pub(crate) black: Bitboard,
-    pub(crate) white_pieces: PieceBoard,
-    pub(crate) black_pieces: PieceBoard,
+pub struct Board {
+    pub white: Bitboard,
+    pub black: Bitboard,
+    pub white_pieces: PieceBoard,
+    pub black_pieces: PieceBoard,
 
-    pub(crate) white_turn: bool,
-    pub(crate) last_move: Move,
+    pub white_turn: bool,
+    pub last_move: Move,
 }
 
 impl Board {

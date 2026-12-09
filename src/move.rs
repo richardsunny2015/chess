@@ -1,11 +1,11 @@
 use crate::{bitboard::Bitboard, constants::{Pieces, RANK}};
 
 #[derive(Clone, PartialEq, Copy)]
-pub(crate) struct MoveCoord {
-    pub(crate) start_rank: u32,
-    pub(crate) start_file: u32,
-    pub(crate) end_rank: u32,
-    pub(crate) end_file: u32,
+pub struct MoveCoord {
+    pub start_rank: u32,
+    pub start_file: u32,
+    pub end_rank: u32,
+    pub end_file: u32,
 }
 
 impl MoveCoord {
@@ -30,12 +30,12 @@ impl MoveCoord {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-pub(crate) struct Move {
-    pub(crate) is_take: bool,
-    pub(crate) start_position: Bitboard,
-    pub(crate) end_position: Bitboard,
-    pub(crate) piece: Pieces,
-    pub(crate) move_coord: MoveCoord,
+pub struct Move {
+    pub is_take: bool,
+    pub start_position: Bitboard,
+    pub end_position: Bitboard,
+    pub piece: Pieces,
+    pub move_coord: MoveCoord,
 }
 
 impl Move {
