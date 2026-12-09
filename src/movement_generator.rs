@@ -46,13 +46,10 @@ fn king_checked(board: Board) -> bool {
     pawn_checks_king(current_pieces, board.white_turn, opp_pieces)
         || rook_checks_king(current_pieces, opp_pieces)
         || bishop_checks_king(current_pieces, opp_pieces)
+        || knight_checks_king(current_pieces, opp_pieces)
 }
 
-fn pawn_checks_king(
-    current_pieces: PieceBoard,
-    white_turn: bool,
-    opp_pieces: PieceBoard,
-) -> bool {
+fn pawn_checks_king(current_pieces: PieceBoard, white_turn: bool, opp_pieces: PieceBoard) -> bool {
     let coord = Coord::from_bitboard(current_pieces.king_board);
     let Coord { rank, file } = coord;
     let king = current_pieces.king_board;
@@ -139,6 +136,29 @@ fn bishop_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> boo
     false
 }
 
+fn knight_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> bool {
+    let king = current_pieces.king_board;
+    let mut knights = opp_pieces.knight_board;
+    while knights.0 > 0 {
+        let knight = Bitboard::from(knights.0.isolate_highest_one());
+        knights ^= knight;
+        let knight_move = Move {
+            is_take: true,
+            start_position: knight,
+            end_position: king,
+            piece: Pieces::Knight,
+            move_coord: MoveCoord::generate_coord(knight, king),
+        };
+        let move_coord = knight_move.move_coord;
+        let file_diff = move_coord.get_file_diff();
+        let rank_diff = move_coord.get_rank_diff();
+        if (file_diff == 2 && rank_diff == 1) || file_diff == 1 && rank_diff == 2 {
+            return true;
+        }
+    }
+    false
+}
+
 mod tests {
     use super::*;
 
@@ -150,11 +170,7 @@ mod tests {
         let mut white_pieces = PieceBoard::default();
         white_pieces.king_board = white_king;
         black_pieces.pawn_board = black_pawn;
-        assert!(pawn_checks_king(
-            white_pieces,
-            true,
-            black_pieces
-        ));
+        assert!(pawn_checks_king(white_pieces, true, black_pieces));
     }
     #[test]
     fn pawn_checks_black_king() {
@@ -164,11 +180,7 @@ mod tests {
         white_pieces.pawn_board = white_pawn;
         let mut black_pieces = PieceBoard::default();
         black_pieces.king_board = black_king;
-        assert!(pawn_checks_king(
-            black_pieces,
-            false,
-            white_pieces,
-        ));
+        assert!(pawn_checks_king(black_pieces, false, white_pieces,));
     }
     #[test]
     fn pawn_does_not_check_in_wrong_spot() {
@@ -178,11 +190,7 @@ mod tests {
         black_pieces.pawn_board = black_pawn;
         let mut white_pieces = PieceBoard::default();
         white_pieces.king_board = white_king;
-        assert!(!pawn_checks_king(
-            white_pieces,
-            true,
-            black_pieces
-        ));
+        assert!(!pawn_checks_king(white_pieces, true, black_pieces));
     }
 
     #[test]
@@ -203,11 +211,11 @@ mod tests {
         black_pieces.pawn_board = black_rook << 1;
         assert!(!rook_checks_king(white_pieces, black_pieces));
     }
-    // #[test]
+    #[test]
     fn bishop_checks_king_valid_spaces() {
         let white_king = Bitboard::from(0b0001_0000);
         // 1 space diagonal
-        let black_bishop = Bitboard::from(0b0010_0000);
+        let black_bishop = Bitboard::from(0b0010_0000 << RANK);
         let mut black_pieces = PieceBoard::default();
         black_pieces.bishop_board = black_bishop;
         let mut white_pieces = PieceBoard::default();
@@ -218,5 +226,27 @@ mod tests {
         // give more space
         black_pieces.bishop_board <<= RANK + 1;
         assert!(bishop_checks_king(white_pieces, black_pieces));
+
+        black_pieces.bishop_board >>= 1;
+        assert!(!bishop_checks_king(white_pieces, black_pieces));
+    }
+
+    #[test]
+    fn knights_checks_king_valid_spaces() {
+        let white_king = Bitboard::from(0b0001_0000);
+        // 2 space up, 1 right
+        let black_knight = Bitboard::from(0b0010_0000 << (RANK * 2));
+        let mut black_pieces = PieceBoard::default();
+        black_pieces.knight_board = black_knight;
+        let mut white_pieces = PieceBoard::default();
+        white_pieces.king_board = white_king;
+        assert!(knight_checks_king(white_pieces, black_pieces));
+
+        black_pieces.knight_board >>= 2;
+
+        assert!(knight_checks_king(white_pieces, black_pieces));
+
+        black_pieces.knight_board >>= 1;
+        assert!(!knight_checks_king(white_pieces, black_pieces));
     }
 }
