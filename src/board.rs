@@ -3,6 +3,7 @@ use crate::{
 };
 use anyhow::{Result, bail, ensure};
 
+#[derive(Copy, Clone)]
 pub(crate) struct Board {
     pub(crate) white: Bitboard,
     pub(crate) black: Bitboard,
