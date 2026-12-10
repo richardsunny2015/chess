@@ -1,5 +1,20 @@
 use crate::{bitboard::Bitboard, constants::{Pieces, RANK}};
 
+#[derive(Clone, Copy, Debug)]
+pub struct Coord {
+    pub rank: u32,
+    pub file: u32,
+}
+
+impl Coord {
+    pub fn from_bitboard(bitboard: Bitboard) -> Self {
+        Self {
+            rank: bitboard.0.trailing_zeros() / 8,
+            file: bitboard.0.trailing_zeros() % 8,
+        }
+    }
+}
+
 #[derive(Clone, PartialEq, Copy)]
 pub struct MoveCoord {
     pub start_rank: u32,

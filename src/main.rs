@@ -2,9 +2,10 @@ pub(crate) mod board;
 mod r#move;
 mod constants;
 pub(crate) mod pieceboard;
-use anyhow::{Result, anyhow, bail, ensure};
+pub mod movement_generator;
+use anyhow::{Result, anyhow};
 
-use crate::{bitboard::Bitboard, board::Board, constants::Pieces, r#move::{Move, MoveCoord}};
+use crate::{board::Board, constants::Pieces, r#move::{Move, MoveCoord}, movement_generator::generate_moves};
 
 mod bitboard;
 
@@ -75,8 +76,11 @@ fn main() -> io::Result<()> {
             "exit" | "quit" => break,
             "" => continue,
             cmd => {
+                generate_moves(board);
+                let prev = board;
                 if let Err(msg) = board.make_move(cmd) {
                     println!("invalid move! {:?}", msg);
+                    board = prev;
                 }
 
                 board.print();
@@ -92,7 +96,7 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{board::Board, pieceboard::PieceBoard};
+    use crate::{bitboard::Bitboard, board::Board, pieceboard::PieceBoard};
 
 use super::*;
 
@@ -393,26 +397,30 @@ use super::*;
     fn white_rook_moves_and_takes_correctly() {
         let white_rook = Move::to_position("a1");
         let white_pawn = Move::to_position("g2");
+        let white_king = Move::to_position("e1");
         let black_pawn = Move::to_position("f7");
-        let mut board = Board {
-            white: white_rook | white_pawn,
-            black: black_pawn,
-            white_pieces: PieceBoard {
+        let black_king = Move::to_position("e8");
+        let white_pieces = PieceBoard {
                 pawn_board: white_pawn,
                 knight_board: Bitboard::from(0),
-                king_board: Bitboard::from(0),
+                king_board: white_king,
                 rook_board: white_rook,
                 bishop_board: Bitboard::from(0),
                 queen_board: Bitboard::from(0),
-            },
-            black_pieces: PieceBoard {
+            };
+        let black_pieces = PieceBoard {
                 pawn_board: black_pawn,
                 knight_board: Bitboard::from(0),
                 rook_board: Bitboard::from(0),
-                king_board: Bitboard::from(0),
+                king_board: black_king,
                 bishop_board: Bitboard::from(0),
                 queen_board: Bitboard::from(0),
-            },
+            };
+        let mut board = Board {
+            white: white_pieces.combine_boards(),
+            black: black_pieces.combine_boards(),
+            white_pieces,
+            black_pieces,
             white_turn: true,
             last_move: Move::default(),
         };
