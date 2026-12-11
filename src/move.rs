@@ -1,6 +1,9 @@
-use crate::{bitboard::Bitboard, constants::{Pieces, RANK}};
+use crate::{
+    bitboard::Bitboard, constants::{FILES, Pieces, RANK},
+};
 
 #[derive(Clone, Copy, Debug)]
+
 pub struct Coord {
     pub rank: u32,
     pub file: u32,
@@ -59,6 +62,17 @@ impl Move {
         let col: u64 = (s_bytes[0] - b'a').into();
         let row: u64 = (s_bytes[1] - b'1').into();
         ((1 << col) << (row * RANK)).into()
+    }
+    pub(crate) fn to_string(&self) -> String {
+        let MoveCoord {
+            start_rank,
+            start_file,
+            end_rank,
+            end_file,
+        } = self.move_coord;
+        let start_file_str = FILES[start_file as usize];
+        let end_file_str = FILES[end_file as usize];
+        format!("{}{}{}{}", start_file_str, start_rank, end_file_str, end_rank)
     }
 }
 

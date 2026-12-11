@@ -8,3 +8,5 @@ pub enum Pieces {
     Bishop,
     Queen,
 }
+
+pub const FILES: [&str; 7] = ["a", "b", "c", "d", "e", "f", "h"];
