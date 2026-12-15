@@ -5,7 +5,7 @@ pub(crate) mod pieceboard;
 pub mod movement_generator;
 use anyhow::{Result, anyhow};
 
-use crate::{board::Board, constants::Pieces, r#move::{Move, MoveCoord}, movement_generator::generate_moves};
+use crate::{board::Board, r#move::{Move, MoveCoord}, movement_generator::generate_moves};
 
 mod bitboard;
 
@@ -14,41 +14,20 @@ impl<'a> TryFrom<&'a str> for Move {
 
     fn try_from(value: &'a str) -> Result<Self> {
         // how do we parse into a move
-        let mut parts = value.split_ascii_whitespace();
-        let mut start = parts.next().ok_or_else(|| anyhow!("expected start"))?;
-        let mut end = parts.next().ok_or_else(|| anyhow!("expected end"))?;
-        let is_take = end == "take";
-        let mut is_not_pawn = true;
-        let piece = if start.starts_with("N") {
-            Pieces::Knight
-        } else if start.starts_with("R") {
-            Pieces::Rook
-        } else if start.starts_with("B") {
-            Pieces::Bishop
-        } else if start.starts_with("Q") {
-            Pieces::Queen
-        } else if start.starts_with("K") {
-            Pieces::King
-        } else {
-            is_not_pawn = false;
-            Pieces::Pawn
-        };
-        if is_not_pawn {
-            (_, start) = start.split_at(1);
-        }
-        if is_take {
-            end = parts.next().ok_or_else(|| anyhow!("expected end"))?;
-        }
+        let mut parts = value.split("");
+        parts.next();
+        let start_file = parts.next().ok_or_else(|| anyhow!("expected start file"))?;
+        let start_rank = parts.next().ok_or_else(|| anyhow!("expected start rank"))?;
+        let end_file = parts.next().ok_or_else(|| anyhow!("expected end file"))?;
+        let end_rank = parts.next().ok_or_else(|| anyhow!("expected end rank"))?;
+        let start_position = Move::to_position(&[start_file, start_rank].join(""));
 
-        let start_position = Move::to_position(start);
-        let end_position = Move::to_position(end);
+        let end_position = Move::to_position(&[end_file, end_rank].join(""));
         let move_coord = MoveCoord::generate_coord(start_position, end_position);
 
         Ok(Move {
-            is_take,
             start_position,
             end_position,
-            piece,
             move_coord,
         })
     }
@@ -96,7 +75,7 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{bitboard::Bitboard, board::Board, pieceboard::PieceBoard};
+    use crate::{bitboard::Bitboard, board::Board, constants::Pieces, r#move::LastMove, pieceboard::PieceBoard};
 
 use super::*;
 
@@ -149,19 +128,19 @@ use super::*;
     fn e5_to_e7_is_invalid() {
         let mut b = Board::default();
 
-        assert!(b.make_move("e5 e6").is_err());
+        assert!(b.make_move("e5e6").is_err());
     }
 
     #[test]
     fn pawns_going_backwards_is_invalid() {
         let mut b = Board::default();
 
-        assert!(b.make_move("e2 e1").is_err());
+        assert!(b.make_move("e2e1").is_err());
         assert!(b.white_turn);
 
         // valid move
-        b.make_move("e2 e3").unwrap();
-        assert!(b.make_move("e6 e7").is_err());
+        b.make_move("e2e3").unwrap();
+        assert!(b.make_move("e6e7").is_err());
         assert!(!b.white_turn);
     }
 
@@ -189,25 +168,23 @@ use super::*;
                 queen_board: Bitboard::from(0),
             },
             white_turn: true,
-            last_move: Move::default(),
+            last_move: LastMove::default(),
         };
-        assert!(board.make_move("e4 e5").is_err());
+        assert!(board.make_move("e4e5").is_err());
         board.white_turn = false;
-        assert!(board.make_move("e5 e4").is_err());
+        assert!(board.make_move("e5e4").is_err());
     }
 
     #[test]
     fn from_parses_simple_move() {
-        let m = Move::try_from("e2 e4").unwrap();
-        assert!(!m.is_take);
+        let m = Move::try_from("e2e4").unwrap();
         assert_eq!(Move::to_position("e2"), m.start_position);
         assert_eq!(m.end_position, Move::to_position("e4"));
     }
 
     #[test]
     fn from_parses_take_move() {
-        let m = Move::try_from("e4 take d5").unwrap();
-        assert!(m.is_take);
+        let m = Move::try_from("e4d5").unwrap();
         assert_eq!(m.start_position, Move::to_position("e4"));
         assert_eq!(m.end_position, Move::to_position("d5"));
     }
@@ -236,10 +213,10 @@ use super::*;
                 bishop_board: Bitboard::from(0),
                 queen_board: Bitboard::from(0),
             },
-            last_move: Move::default(),
+            last_move: LastMove::default(),
         };
 
-        board.make_move("d5 take e4").unwrap();
+        board.make_move("d5e4").unwrap();
 
         insta::assert_debug_snapshot!(board.black, @"
 
@@ -292,10 +269,10 @@ use super::*;
                 queen_board: Bitboard::from(0),
             },
             white_turn: false,
-            last_move: Move::default(),
+            last_move: LastMove::default(),
         };
 
-        assert!(board.make_move("d5 take d4").is_err());
+        assert!(board.make_move("d5d4").is_err());
         assert_eq!(board.black, Move::to_position("d5"));
         assert_eq!(board.white, Move::to_position("d4"));
         assert!(!board.white_turn);
@@ -325,10 +302,10 @@ use super::*;
                 queen_board: Bitboard::from(0),
             },
             white_turn: true,
-            last_move: Move::try_from("d7 d5").unwrap(),
+            last_move: Move::try_from("d7d5").unwrap().to_last_move(Pieces::Pawn),
         };
 
-        board.make_move("e5 take d6").unwrap();
+        board.make_move("e5d6").unwrap();
 
         assert_eq!(board.white, Move::to_position("d6"));
         assert_eq!(board.black, Bitboard::from(0));
@@ -359,9 +336,9 @@ use super::*;
                 queen_board: Bitboard::from(0),
             },
             white_turn: true,
-            last_move: Move::default(),
+            last_move: LastMove::default(),
         };
-        board.make_move("Nb1 c3").unwrap();
+        board.make_move("b1c3").unwrap();
 
         insta::assert_debug_snapshot!(board.white | board.black, @"
 
@@ -375,11 +352,11 @@ use super::*;
         0 0 0 1 0 0 0 0
         ");
 
-        assert!(board.make_move("Nc3 d1").is_err());
+        assert!(board.make_move("c3d1").is_err());
 
-        let _ = board.make_move("b7 b5");
+        let _ = board.make_move("b7b5");
 
-        board.make_move("Nc3 take b5").unwrap();
+        board.make_move("c3b5").unwrap();
 
         insta::assert_debug_snapshot!(board.white | board.black, @"
 
@@ -422,9 +399,9 @@ use super::*;
             white_pieces,
             black_pieces,
             white_turn: true,
-            last_move: Move::default(),
+            last_move: LastMove::default(),
         };
-        board.make_move("Ra1 a2").unwrap();
+        board.make_move("a1a2").unwrap();
 
         insta::assert_debug_snapshot!(board.white | board.black, @"
 
@@ -438,13 +415,13 @@ use super::*;
         0 0 0 0 0 0 0 0
         ");
 
-        board.make_move("f7 f6").unwrap();
+        board.make_move("f7f6").unwrap();
         // // diagonal
-        assert!(board.make_move("Ra2 b3").is_err());
+        assert!(board.make_move("a2b3").is_err());
         // // pawn in the way
-        assert!(board.make_move("Ra2 h2").is_err());
+        assert!(board.make_move("a2h2").is_err());
 
-        board.make_move("Ra2 f2").unwrap();
+        board.make_move("a2f2").unwrap();
 
         insta::assert_debug_snapshot!(board.white | board.black, @"
 
@@ -458,9 +435,9 @@ use super::*;
         0 0 0 0 0 0 0 0
         ");
 
-        board.make_move("f6 f5").unwrap();
+        board.make_move("f6f5").unwrap();
 
-        board.make_move("Rf2 take f5").unwrap();
+        board.make_move("f2f5").unwrap();
 
         insta::assert_debug_snapshot!(board.white | board.black, @"
 
@@ -500,13 +477,13 @@ use super::*;
                 queen_board: Bitboard::from(0),
             },
             white_turn: true,
-            last_move: Move::default(),
+            last_move: LastMove::default(),
         };
         // blocked
-        assert!(board.make_move("Bc1 a3").is_err());
+        assert!(board.make_move("c1a3").is_err());
         // not diagonal
-        assert!(board.make_move("Bc1 e4").is_err());
-        board.make_move("Bc1 e3").unwrap();
+        assert!(board.make_move("c1e4").is_err());
+        board.make_move("c1e3").unwrap();
 
         insta::assert_debug_snapshot!(board.white | board.black, @"
 
@@ -521,9 +498,9 @@ use super::*;
         ");
 
         // blocked
-        assert!(board.make_move("Bf8 h6").is_err());
+        assert!(board.make_move("f8h6").is_err());
 
-        board.make_move("Bf8 c5").unwrap();
+        board.make_move("f8c5").unwrap();
 
         insta::assert_debug_snapshot!(board.white | board.black, @"
 
@@ -537,7 +514,7 @@ use super::*;
         0 0 0 0 0 0 0 0
         ");
 
-        board.make_move("Be3 take c5").unwrap();
+        board.make_move("e3c5").unwrap();
 
         insta::assert_debug_snapshot!(board.white | board.black, @"
 
@@ -575,10 +552,10 @@ use super::*;
                 queen_board: Bitboard::from(0),
             },
             white_turn: true,
-            last_move: Move::default(),
+            last_move: LastMove::default(),
         };
-        assert!(board.make_move("Qd1 e3").is_err());
-        assert!(board.make_move("Qd1 h1").is_ok());
+        assert!(board.make_move("d1e3").is_err());
+        assert!(board.make_move("d1h1").is_ok());
     }
     #[test]
     fn king_moves_correctly() {
@@ -605,20 +582,20 @@ use super::*;
                 queen_board: Bitboard::from(0),
             },
             white_turn: true,
-            last_move: Move::default(),
+            last_move: LastMove::default(),
         };
         // cannot slide
-        assert!(board.make_move("Ke1 e5").is_err());
+        assert!(board.make_move("e1e5").is_err());
 
         // horizontal
-        assert!(board.make_move("Ke1 d1").is_ok());
+        assert!(board.make_move("e1d1").is_ok());
         // vertical
-        assert!(board.make_move("Ke8 e7").is_ok());
+        assert!(board.make_move("e8e7").is_ok());
         // diagonal
-        assert!(board.make_move("Kd1 e2").is_ok());
+        assert!(board.make_move("d1e2").is_ok());
 
         // takes
-        assert!(board.make_move("d4 d3").is_ok());
-        assert!(board.make_move("Ke2 take d3").is_ok());
+        assert!(board.make_move("d4d3").is_ok());
+        assert!(board.make_move("e2d3").is_ok());
     }
 }

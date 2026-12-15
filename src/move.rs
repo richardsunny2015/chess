@@ -2,8 +2,19 @@ use crate::{
     bitboard::Bitboard, constants::{FILES, Pieces, RANK},
 };
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
+pub struct LastMove {
+    pub last_move: Move,
+    pub piece: Pieces
+}
 
+impl Default for LastMove {
+    fn default() -> Self {
+        Move::default().to_last_move(Pieces::Pawn)
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
 pub struct Coord {
     pub rank: u32,
     pub file: u32,
@@ -49,10 +60,8 @@ impl MoveCoord {
 
 #[derive(Clone, Copy, PartialEq)]
 pub struct Move {
-    pub is_take: bool,
     pub start_position: Bitboard,
     pub end_position: Bitboard,
-    pub piece: Pieces,
     pub move_coord: MoveCoord,
 }
 
@@ -74,15 +83,16 @@ impl Move {
         let end_file_str = FILES[end_file as usize];
         format!("{}{}{}{}", start_file_str, start_rank, end_file_str, end_rank)
     }
+    pub(crate) fn to_last_move(&self, piece: Pieces) -> LastMove {
+        LastMove { last_move: *self, piece }
+    }
 }
 
 impl Default for Move {
     fn default() -> Self {
         Move {
-            is_take: false,
             start_position: Bitboard::from(0),
             end_position: Bitboard::from(0),
-            piece: Pieces::Pawn, // may need to change this
             move_coord: MoveCoord {
                 start_rank: 0,
                 start_file: 0,
@@ -97,10 +107,8 @@ impl Default for Move {
 // assumes bishop validation is done
 pub(crate) fn generate_bishop_movement_board(next_move: Move) -> Bitboard {
     let Move {
-        is_take: _,
         start_position,
         end_position: _,
-        piece: _,
         move_coord,
     } = next_move;
     let MoveCoord {
@@ -149,10 +157,8 @@ pub(crate) fn generate_bishop_movement_board(next_move: Move) -> Bitboard {
 // assumes rook validation is done
 pub(crate) fn generate_rook_movement_board(next_move: Move) -> Bitboard {
     let Move {
-        is_take: _,
         start_position,
         end_position: _,
-        piece: _,
         move_coord,
     } = next_move;
     let MoveCoord {

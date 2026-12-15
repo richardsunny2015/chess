@@ -2,13 +2,14 @@ use crate::{
     bitboard::Bitboard,
     constants::{Pieces, RANK},
     r#move::{
-        Coord, Move, MoveCoord, generate_bishop_movement_board, generate_rook_movement_board,
+        Coord, LastMove, Move, MoveCoord, generate_bishop_movement_board,
+        generate_rook_movement_board,
     },
     pieceboard::PieceBoard,
 };
 use anyhow::{Result, bail, ensure};
 
-#[derive(Copy, Clone)]
+#[derive(Clone, Copy)]
 pub struct Board {
     pub white: Bitboard,
     pub black: Bitboard,
@@ -16,7 +17,7 @@ pub struct Board {
     pub black_pieces: PieceBoard,
 
     pub white_turn: bool,
-    pub last_move: Move,
+    pub last_move: LastMove,
 }
 
 impl Board {
@@ -67,12 +68,37 @@ impl Board {
 }
 
 impl Board {
+    fn get_move_piece(&self, next_move: Move) -> Result<Pieces> {
+        let side_pieces = if self.white_turn {
+            self.white_pieces
+        } else {
+            self.black_pieces
+        };
+        let Move {
+            start_position,
+            end_position: _,
+            move_coord: _,
+        } = next_move;
+        if start_position.0 & side_pieces.pawn_board.0 > 0 {
+            Ok(Pieces::Pawn)
+        } else if start_position.0 & side_pieces.rook_board.0 > 0 {
+            Ok(Pieces::Rook)
+        } else if start_position.0 & side_pieces.knight_board.0 > 0 {
+            Ok(Pieces::Knight)
+        } else if start_position.0 & side_pieces.bishop_board.0 > 0 {
+            Ok(Pieces::Bishop)
+        } else if start_position.0 & side_pieces.queen_board.0 > 0 {
+            Ok(Pieces::Queen)
+        } else if start_position.0 & side_pieces.king_board.0 > 0 {
+            Ok(Pieces::King)
+        } else {
+            bail!("you must move from a valid square")
+        }
+    }
     fn validate(&self, next_move: Move) -> Result<()> {
         let Move {
-            is_take,
             start_position,
             end_position,
-            piece,
             move_coord,
         }: Move = next_move;
 
@@ -87,30 +113,18 @@ impl Board {
         let i_end_rank = end_rank as i32;
         let i_start_file = start_file as i32;
         let i_end_file = end_file as i32;
-        let side_pieces = if self.white_turn {
-            self.white_pieces
+        let current_side = if self.white_turn {
+            self.white
         } else {
-            self.black_pieces
+            self.black
         };
-        let piece_board = match piece {
-            Pieces::Pawn => side_pieces.pawn_board,
-            Pieces::Rook => side_pieces.rook_board,
-            Pieces::Knight => side_pieces.knight_board,
-            Pieces::Bishop => side_pieces.bishop_board,
-            Pieces::Queen => side_pieces.queen_board,
-            Pieces::King => side_pieces.king_board,
-        };
+        let piece = self.get_move_piece(next_move)?;
 
         let combined_boards = self.white | self.black;
 
-        ensure!(
-            (piece_board & start_position).0 > 0,
-            "you must move from a valid square"
-        );
-
         ensure!(start_position != end_position, "you must move");
         ensure!(
-            is_take || (end_position & (self.black | self.white)).0 == 0,
+            end_position & current_side == 0,
             "can't go to an occupied position"
         );
 
@@ -218,12 +232,12 @@ impl Board {
     }
     pub(crate) fn move_piece(&mut self, next_move: Move) -> Result<()> {
         let Move {
-            is_take,
             start_position,
             end_position,
-            piece,
             move_coord: _,
         } = next_move;
+
+        let piece = self.get_move_piece(next_move)?;
 
         let (side_pieces, opp) = if self.white_turn {
             (&mut self.white_pieces, &mut self.black)
@@ -239,6 +253,7 @@ impl Board {
             Pieces::Queen => &mut side_pieces.queen_board,
             Pieces::King => &mut side_pieces.king_board,
         };
+        let is_take = end_position.0 & opp.0 > 0;
 
         match piece {
             Pieces::Pawn => {
@@ -251,23 +266,15 @@ impl Board {
                 //
                 // 2. update the position
                 // wp & ((at start_position = 0) | (at end_position = 1))
-
-                let (side, opp) = if self.white_turn {
-                    (&mut self.white_pieces.pawn_board, &mut self.black)
+                let LastMove { last_move, piece } = self.last_move;
+                let (forward, enp) = if self.white_turn {
+                    (start_position << RANK, end_position >> RANK)
                 } else {
-                    (&mut self.black_pieces.pawn_board, &mut self.white)
+                    (start_position >> RANK, end_position << RANK)
                 };
-
-                if is_take {
-                    if *side & start_position == 0 {
-                        bail!("invalid start position");
-                    }
-
-                    let (forward, enp) = if self.white_turn {
-                        (start_position << RANK, end_position >> RANK)
-                    } else {
-                        (start_position >> RANK, end_position << RANK)
-                    };
+                let en_passant = (*opp & enp & last_move.end_position != 0)
+                    && self.last_move.piece == Pieces::Pawn;
+                if is_take || en_passant {
                     let diag0 = forward << 1;
                     let diag1 = forward >> 1;
 
@@ -276,22 +283,21 @@ impl Board {
                     }
 
                     // check that the opponent is there to be taken
-                    if *opp & end_position != 0 {
+                    if is_take {
                         // normal take, fine
-                        *side ^= start_position | end_position;
+                        *piece_board ^= start_position | end_position;
                         *opp ^= end_position;
-                    } else if (*opp & enp & self.last_move.end_position != 0)
-                        && self.last_move.piece == Pieces::Pawn
+                    } else if en_passant
                     {
                         // en passant take, fine
-                        *side ^= start_position | end_position;
-                        *opp ^= self.last_move.end_position;
+                        *piece_board ^= start_position | end_position;
+                        *opp ^= last_move.end_position;
                     } else {
                         bail!("invalid take position");
                     }
                 } else {
                     let mask = start_position | end_position;
-                    *side ^= mask;
+                    *piece_board ^= mask;
                 }
             }
             _ => {
@@ -357,6 +363,8 @@ impl Board {
     }
     pub(crate) fn make_move(&mut self, chess_move: &str) -> Result<()> {
         let next_move = Move::try_from(chess_move)?;
+        let piece = self.get_move_piece(next_move)?;
+        let new_last_move = next_move.to_last_move(piece);
         // validation
         self.validate(next_move)?;
 
@@ -367,7 +375,7 @@ impl Board {
         // must check that king is not checked before switching turns
         self.king_checked()?;
         self.white_turn = !self.white_turn;
-        self.last_move = next_move;
+        self.last_move = new_last_move;
 
         Ok(())
     }
@@ -399,7 +407,7 @@ impl Default for Board {
             white_pieces,
             black_pieces,
             white_turn: true,
-            last_move: Move::default(),
+            last_move: Move::default().to_last_move(Pieces::Pawn),
         }
     }
 }
@@ -451,10 +459,8 @@ fn rook_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> bool 
         let rook = Bitboard::from(rooks.0.isolate_highest_one());
         rooks ^= rook;
         let rook_move = Move {
-            is_take: true,
             start_position: rook,
             end_position: current_pieces.king_board,
-            piece: Pieces::Rook,
             move_coord: MoveCoord::generate_coord(rook, current_pieces.king_board),
         };
         let move_coord = rook_move.move_coord;
@@ -475,10 +481,8 @@ fn bishop_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> boo
         let bishop = Bitboard::from(bishops.0.isolate_highest_one());
         bishops ^= bishop;
         let bishop_move = Move {
-            is_take: true,
             start_position: bishop,
             end_position: current_pieces.king_board,
-            piece: Pieces::Bishop,
             move_coord: MoveCoord::generate_coord(bishop, current_pieces.king_board),
         };
         if bishop_move.move_coord.get_file_diff() == bishop_move.move_coord.get_rank_diff() {
@@ -498,10 +502,8 @@ fn knight_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> boo
         let knight = Bitboard::from(knights.0.isolate_highest_one());
         knights ^= knight;
         let knight_move = Move {
-            is_take: true,
             start_position: knight,
             end_position: king,
-            piece: Pieces::Knight,
             move_coord: MoveCoord::generate_coord(knight, king),
         };
         let move_coord = knight_move.move_coord;
@@ -518,17 +520,15 @@ fn king_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> bool 
     let curr_king = current_pieces.king_board;
     let opp_king = opp_pieces.king_board;
     let king_move = Move {
-        is_take: true,
         start_position: opp_king,
-        piece: Pieces::King,
         end_position: curr_king,
-        move_coord: MoveCoord::generate_coord(opp_king, curr_king)
+        move_coord: MoveCoord::generate_coord(opp_king, curr_king),
     };
     let move_coord = king_move.move_coord;
     let (rank_diff, file_diff) = (move_coord.get_rank_diff(), move_coord.get_file_diff());
     (rank_diff == 1 && file_diff == 0)
-    || (rank_diff == 0 && file_diff == 1)
-    || (rank_diff == 1 && file_diff == 1)
+        || (rank_diff == 0 && file_diff == 1)
+        || (rank_diff == 1 && file_diff == 1)
 }
 
 mod tests {
@@ -641,6 +641,5 @@ mod tests {
 
         black_pieces.king_board >>= 3;
         assert!(!king_checks_king(white_pieces, black_pieces));
-
     }
 }
