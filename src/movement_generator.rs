@@ -12,13 +12,19 @@ pub fn generate_moves(board: Board) -> Vec<String> {
     moves
 }
 
+fn attempt_move_generation(moves: &mut Vec<String>, next_move: Move, board: Board) {
+    let mut temp = board;
+    if temp.make_move(&next_move.to_string()).is_ok() {
+        moves.push(next_move.to_string());
+    }
+}
+
 fn generate_pawn_moves(moves: &mut Vec<String>, board: Board) {
     let mut pawns = if board.white_turn {
         board.white_pieces.pawn_board
     } else {
         board.black_pieces.pawn_board
     };
-    let mut temp = board;
     while pawns.0 > 0 {
         let pawn = Bitboard::from(pawns.0.isolate_highest_one());
         pawns ^= pawn;
@@ -50,24 +56,10 @@ fn generate_pawn_moves(moves: &mut Vec<String>, board: Board) {
             end_position: right_diag,
             move_coord: MoveCoord::generate_coord(pawn, right_diag)
         };
-        if temp.make_move(&one_forward_move.to_string()).is_ok() {
-            moves.push(one_forward_move.to_string());
-        }
-        temp = board;
-
-        if temp.make_move(&two_forward_move.to_string()).is_ok() {
-            moves.push(two_forward_move.to_string());
-        }
-        temp = board;
-
-        if temp.make_move(&left_diag_move.to_string()).is_ok() {
-            moves.push(left_diag_move.to_string());
-        }
-        temp = board;
-        if temp.make_move(&right_diag_move.to_string()).is_ok() {
-            moves.push(right_diag_move.to_string());
-        }
-        temp = board;
+        attempt_move_generation(moves, one_forward_move, board);
+        attempt_move_generation(moves, two_forward_move, board);
+        attempt_move_generation(moves, left_diag_move, board);
+        attempt_move_generation(moves, right_diag_move, board);
     }
 }
 
