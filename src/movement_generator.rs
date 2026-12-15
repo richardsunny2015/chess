@@ -18,17 +18,27 @@ fn generate_pawn_moves(moves: &mut Vec<String>, board: Board) {
     } else {
         board.black_pieces.pawn_board
     };
-    let temp = board;
+    let mut temp = board;
     while pawns.0 > 0 {
         let pawn = Bitboard::from(pawns.0.isolate_highest_one());
         pawns ^= pawn;
-        let one_up = pawn << RANK;
-        let left_diag = (pawn << RANK) >> 1;
-        let right_diag = (pawn << RANK) << 1;
-        let one_up_move = Move {
+        let forward = if board.white_turn {
+            pawn << RANK
+        } else {
+            pawn >> RANK
+        };
+        let forward_twice = if board.white_turn {forward << RANK } else { forward >> RANK};
+        let left_diag = forward >> 1;
+        let right_diag = forward << 1;
+        let one_forward_move = Move {
             start_position: pawn,
-            end_position: one_up,
-            move_coord: MoveCoord::generate_coord(pawn, one_up)
+            end_position: forward,
+            move_coord: MoveCoord::generate_coord(pawn, forward)
+        };
+        let two_forward_move = Move {
+            start_position: pawn,
+            end_position: forward_twice,
+            move_coord: MoveCoord::generate_coord(pawn, forward_twice)
         };
         let left_diag_move = Move {
             start_position: pawn,
@@ -40,12 +50,24 @@ fn generate_pawn_moves(moves: &mut Vec<String>, board: Board) {
             end_position: right_diag,
             move_coord: MoveCoord::generate_coord(pawn, right_diag)
         };
+        if temp.make_move(&one_forward_move.to_string()).is_ok() {
+            moves.push(one_forward_move.to_string());
+        }
+        temp = board;
 
-        // if temp.make_move(one_up_move.to_string()).is_ok() {
+        if temp.make_move(&two_forward_move.to_string()).is_ok() {
+            moves.push(two_forward_move.to_string());
+        }
+        temp = board;
 
-
-        // }
-
+        if temp.make_move(&left_diag_move.to_string()).is_ok() {
+            moves.push(left_diag_move.to_string());
+        }
+        temp = board;
+        if temp.make_move(&right_diag_move.to_string()).is_ok() {
+            moves.push(right_diag_move.to_string());
+        }
+        temp = board;
     }
 }
 

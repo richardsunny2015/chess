@@ -81,7 +81,7 @@ impl Move {
         } = self.move_coord;
         let start_file_str = FILES[start_file as usize];
         let end_file_str = FILES[end_file as usize];
-        format!("{}{}{}{}", start_file_str, start_rank, end_file_str, end_rank)
+        format!("{}{}{}{}", start_file_str, start_rank + 1, end_file_str, end_rank + 1)
     }
     pub(crate) fn to_last_move(&self, piece: Pieces) -> LastMove {
         LastMove { last_move: *self, piece }
@@ -194,4 +194,20 @@ pub(crate) fn generate_rook_movement_board(next_move: Move) -> Bitboard {
         }
     }
     movement_board
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::Move;
+
+    #[test]
+    fn move_to_string_makes_valid_string() {
+        let move_string = "c2c4";
+        let new_move = Move::try_from(move_string).unwrap();
+        assert_eq!(new_move.to_string(), move_string);
+
+        let move_string_2 = "a2a3";
+        let new_move_2 = Move::try_from(move_string_2).unwrap();
+        assert_eq!(new_move_2.to_string(), move_string_2);
+    }
 }

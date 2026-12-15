@@ -9,4 +9,4 @@ pub enum Pieces {
     Queen,
 }
 
-pub const FILES: [&str; 7] = ["a", "b", "c", "d", "e", "f", "h"];
+pub const FILES: [&str; 8] = ["a", "b", "c", "d", "e", "f", "g", "h"];

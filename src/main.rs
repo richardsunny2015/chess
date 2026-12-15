@@ -42,6 +42,7 @@ fn main() -> io::Result<()> {
     board.print();
 
     loop {
+        println!("{:?}", generate_moves(board));
         print!("> ");
         io::stdout().flush()?;
 
@@ -55,7 +56,6 @@ fn main() -> io::Result<()> {
             "exit" | "quit" => break,
             "" => continue,
             cmd => {
-                generate_moves(board);
                 let prev = board;
                 if let Err(msg) = board.make_move(cmd) {
                     println!("invalid move! {:?}", msg);
@@ -142,6 +142,12 @@ use super::*;
         b.make_move("e2e3").unwrap();
         assert!(b.make_move("e6e7").is_err());
         assert!(!b.white_turn);
+    }
+
+    #[test]
+    fn pawn_edge_hop_is_invalid() {
+        let mut b = Board::default();
+        assert!(b.make_move("h2a4").is_err());
     }
 
     #[test]

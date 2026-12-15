@@ -137,6 +137,29 @@ impl Board {
                 } else {
                     ensure!(start_rank > end_rank, "black can't go backwards");
                 }
+                let pawn_rank = if self.white_turn {
+                    1
+                } else {
+                    6
+                };
+
+                if move_coord.get_file_diff() == 0 {
+                    ensure!(
+                        end_position & combined_boards == 0,
+                        "pawns cannot not push to occupied spaces"
+                    );
+                    ensure!(
+                        move_coord.get_rank_diff() == 1
+                        || (move_coord.get_rank_diff() == 2 && move_coord.start_rank == pawn_rank),
+                        "pawns can only push 1 space up or 2 spaces from starting rank"
+                    )
+                }
+                if move_coord.get_file_diff() > 0 {
+                    ensure!(
+                        move_coord.get_rank_diff() == 1 && move_coord.get_file_diff() == 1,
+                        "pawns can only move diagonally 1 space"
+                    )
+                }
             }
             Pieces::Knight => {
                 ensure!(
@@ -234,7 +257,7 @@ impl Board {
         let Move {
             start_position,
             end_position,
-            move_coord: _,
+            move_coord,
         } = next_move;
 
         let piece = self.get_move_piece(next_move)?;
@@ -266,7 +289,10 @@ impl Board {
                 //
                 // 2. update the position
                 // wp & ((at start_position = 0) | (at end_position = 1))
-                let LastMove { last_move, piece } = self.last_move;
+                let LastMove {
+                    last_move,
+                    piece: _,
+                } = self.last_move;
                 let (forward, enp) = if self.white_turn {
                     (start_position << RANK, end_position >> RANK)
                 } else {
@@ -274,7 +300,9 @@ impl Board {
                 };
                 let en_passant = (*opp & enp & last_move.end_position != 0)
                     && self.last_move.piece == Pieces::Pawn;
-                if is_take || en_passant {
+                let is_diagonal =
+                    move_coord.get_file_diff() == 1 && move_coord.get_rank_diff() == 1;
+                if is_diagonal {
                     let diag0 = forward << 1;
                     let diag1 = forward >> 1;
 
@@ -283,12 +311,11 @@ impl Board {
                     }
 
                     // check that the opponent is there to be taken
-                    if is_take {
+                    if is_diagonal && is_take {
                         // normal take, fine
                         *piece_board ^= start_position | end_position;
                         *opp ^= end_position;
-                    } else if en_passant
-                    {
+                    } else if en_passant {
                         // en passant take, fine
                         *piece_board ^= start_position | end_position;
                         *opp ^= last_move.end_position;
@@ -531,8 +558,17 @@ fn king_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> bool 
         || (rank_diff == 1 && file_diff == 1)
 }
 
+#[cfg(test)]
 mod tests {
-    use super::*;
+    use crate::{
+        bitboard::Bitboard,
+        board::{
+            bishop_checks_king, king_checks_king, knight_checks_king, pawn_checks_king,
+            rook_checks_king,
+        },
+        constants::RANK,
+        pieceboard::PieceBoard,
+    };
 
     #[test]
     fn pawn_checks_white_king_checks_on_diag() {
