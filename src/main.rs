@@ -42,7 +42,8 @@ fn main() -> io::Result<()> {
     board.print();
 
     loop {
-        println!("{:?}", generate_moves(board));
+        // implement move selection
+        // println!("{:?}", generate_moves(board));
         print!("> ");
         io::stdout().flush()?;
 
