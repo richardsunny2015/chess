@@ -14,6 +14,7 @@ pub fn generate_moves(board: Board) -> Vec<String> {
     generate_king_moves(&mut moves, board);
     generate_bishop_moves(&mut moves, board);
     generate_rook_moves(&mut moves, board);
+    generate_queen_moves(&mut moves, board);
     moves
 }
 
@@ -214,5 +215,26 @@ fn find_rook_end_position(start_position: Bitboard, diff: u32, direction: &RookD
         RookDir::East => start_position << diff as u64,
         RookDir::South => start_position >> (RANK * diff as u64),
         RookDir::West => start_position >> diff as u64,
+    }
+}
+
+fn generate_queen_moves(moves: &mut Vec<String>, board: Board) {
+    let mut queens = if board.white_turn {
+        board.white_pieces.queen_board
+    } else {
+        board.black_pieces.queen_board
+    };
+    while queens.0 > 0 {
+        let queen = Bitboard::from(queens.0.isolate_highest_one());
+        queens ^= queen;
+        attempt_bishop_move_gen(moves, queen, BishopDir::Northeast, board);
+        attempt_bishop_move_gen(moves, queen, BishopDir::Northwest, board);
+        attempt_bishop_move_gen(moves, queen, BishopDir::Southeast, board);
+        attempt_bishop_move_gen(moves, queen, BishopDir::Southwest, board);
+
+        attempt_rook_move_gen(moves, queen, RookDir::North, board);
+        attempt_rook_move_gen(moves, queen, RookDir::East, board);
+        attempt_rook_move_gen(moves, queen, RookDir::South, board);
+        attempt_rook_move_gen(moves, queen, RookDir::West, board);
     }
 }
