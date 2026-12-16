@@ -9,10 +9,21 @@ pub fn generate_moves(board: Board) -> Vec<String> {
     let mut moves = Vec::new();
     generate_pawn_moves(&mut moves, board);
     generate_knight_moves(&mut moves, board);
+    generate_king_moves(&mut moves, board);
     moves
 }
 
-fn attempt_move_generation(moves: &mut Vec<String>, next_move: Move, board: Board) {
+fn attempt_move_generation(
+    moves: &mut Vec<String>,
+    start_position: Bitboard,
+    end_position: Bitboard,
+    board: Board,
+) {
+    let next_move = Move {
+        start_position,
+        end_position,
+        move_coord: MoveCoord::generate_coord(start_position, end_position),
+    };
     let mut temp = board;
     if next_move.end_position.0 > 0 && temp.make_move(&next_move.to_string()).is_ok() {
         moves.push(next_move.to_string());
@@ -40,30 +51,11 @@ fn generate_pawn_moves(moves: &mut Vec<String>, board: Board) {
         };
         let left_diag = forward >> 1;
         let right_diag = forward << 1;
-        let one_forward_move = Move {
-            start_position: pawn,
-            end_position: forward,
-            move_coord: MoveCoord::generate_coord(pawn, forward),
-        };
-        let two_forward_move = Move {
-            start_position: pawn,
-            end_position: forward_twice,
-            move_coord: MoveCoord::generate_coord(pawn, forward_twice),
-        };
-        let left_diag_move = Move {
-            start_position: pawn,
-            end_position: left_diag,
-            move_coord: MoveCoord::generate_coord(pawn, left_diag),
-        };
-        let right_diag_move = Move {
-            start_position: pawn,
-            end_position: right_diag,
-            move_coord: MoveCoord::generate_coord(pawn, right_diag),
-        };
-        attempt_move_generation(moves, one_forward_move, board);
-        attempt_move_generation(moves, two_forward_move, board);
-        attempt_move_generation(moves, left_diag_move, board);
-        attempt_move_generation(moves, right_diag_move, board);
+
+        attempt_move_generation(moves, pawn, forward, board);
+        attempt_move_generation(moves, pawn, forward_twice, board);
+        attempt_move_generation(moves, pawn, left_diag, board);
+        attempt_move_generation(moves, pawn, right_diag, board);
     }
 }
 
@@ -84,54 +76,39 @@ fn generate_knight_moves(moves: &mut Vec<String>, board: Board) {
         let two_left_one_down = (knight >> RANK) >> 2;
         let two_right_one_up = (knight << RANK) << 2;
         let two_right_one_down = (knight >> RANK) << 2;
-        let two_up_one_left_move = Move {
-            start_position: knight,
-            end_position: two_up_one_left,
-            move_coord: MoveCoord::generate_coord(knight, two_up_one_left),
-        };
-        let two_up_one_right_move = Move {
-            start_position: knight,
-            end_position: two_up_one_right,
-            move_coord: MoveCoord::generate_coord(knight, two_up_one_right),
-        };
-        let two_down_one_left_move = Move {
-            start_position: knight,
-            end_position: two_down_one_left,
-            move_coord: MoveCoord::generate_coord(knight, two_down_one_left),
-        };
-        let two_down_one_right_move = Move {
-            start_position: knight,
-            end_position: two_down_one_right,
-            move_coord: MoveCoord::generate_coord(knight, two_down_one_right),
-        };
-        let two_left_one_up_move = Move {
-            start_position: knight,
-            end_position: two_left_one_up,
-            move_coord: MoveCoord::generate_coord(knight, two_left_one_up),
-        };
-        let two_left_one_down_move = Move {
-            start_position: knight,
-            end_position: two_left_one_down,
-            move_coord: MoveCoord::generate_coord(knight, two_left_one_down),
-        };
-        let two_right_one_up_move = Move {
-            start_position: knight,
-            end_position: two_right_one_up,
-            move_coord: MoveCoord::generate_coord(knight, two_right_one_up),
-        };
-        let two_right_one_down_move = Move {
-            start_position: knight,
-            end_position: two_right_one_down,
-            move_coord: MoveCoord::generate_coord(knight, two_right_one_down),
-        };
 
-        attempt_move_generation(moves, two_up_one_left_move, board);
-        attempt_move_generation(moves, two_up_one_right_move, board);
-        attempt_move_generation(moves, two_down_one_left_move, board);
-        attempt_move_generation(moves, two_down_one_right_move, board);
-        attempt_move_generation(moves, two_left_one_up_move, board);
-        attempt_move_generation(moves, two_left_one_down_move, board);
-        attempt_move_generation(moves, two_right_one_up_move, board);
-        attempt_move_generation(moves, two_right_one_down_move, board);
+        attempt_move_generation(moves, knight, two_up_one_left, board);
+        attempt_move_generation(moves, knight, two_up_one_right, board);
+        attempt_move_generation(moves, knight, two_down_one_left, board);
+        attempt_move_generation(moves, knight, two_down_one_right, board);
+        attempt_move_generation(moves, knight, two_left_one_up, board);
+        attempt_move_generation(moves, knight, two_left_one_down, board);
+        attempt_move_generation(moves, knight, two_right_one_up, board);
+        attempt_move_generation(moves, knight, two_right_one_down, board);
     }
+}
+
+fn generate_king_moves(moves: &mut Vec<String>, board: Board) {
+    let king = if board.white_turn {
+        board.white_pieces.king_board
+    } else {
+        board.black_pieces.king_board
+    };
+    let north = king << RANK;
+    let north_east = (king << RANK) << 1;
+    let east = king << 1;
+    let south_east = (king >> RANK) << 1;
+    let south = king >> RANK;
+    let south_west = (king >> RANK) >> 1;
+    let west = king >> 1;
+    let north_west = (king << RANK) >> 1;
+
+    attempt_move_generation(moves, king, north, board);
+    attempt_move_generation(moves, king, north_east, board);
+    attempt_move_generation(moves, king, east, board);
+    attempt_move_generation(moves, king, south_east, board);
+    attempt_move_generation(moves, king, south, board);
+    attempt_move_generation(moves, king, south_west, board);
+    attempt_move_generation(moves, king, west, board);
+    attempt_move_generation(moves, king, north_west, board);
 }
