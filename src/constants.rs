@@ -9,4 +9,11 @@ pub enum Pieces {
     Queen,
 }
 
+pub enum BishopDir {
+    Northeast,
+    Northwest,
+    Southeast,
+    Southwest,
+}
+
 pub const FILES: [&str; 8] = ["a", "b", "c", "d", "e", "f", "g", "h"];

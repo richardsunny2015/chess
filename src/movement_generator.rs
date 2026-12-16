@@ -1,8 +1,10 @@
+use std::cmp::min;
+
 use crate::{
     bitboard::Bitboard,
     board::Board,
-    constants::RANK,
-    r#move::{Move, MoveCoord},
+    constants::{BishopDir, RANK},
+    r#move::{Coord, Move, MoveCoord},
 };
 
 pub fn generate_moves(board: Board) -> Vec<String> {
@@ -10,6 +12,7 @@ pub fn generate_moves(board: Board) -> Vec<String> {
     generate_pawn_moves(&mut moves, board);
     generate_knight_moves(&mut moves, board);
     generate_king_moves(&mut moves, board);
+    generate_bishop_moves(&mut moves, board);
     moves
 }
 
@@ -111,4 +114,56 @@ fn generate_king_moves(moves: &mut Vec<String>, board: Board) {
     attempt_move_generation(moves, king, south_west, board);
     attempt_move_generation(moves, king, west, board);
     attempt_move_generation(moves, king, north_west, board);
+}
+
+fn generate_bishop_moves(moves: &mut Vec<String>, board: Board) {
+    let mut bishops = if board.white_turn {
+        board.white_pieces.bishop_board
+    } else {
+        board.black_pieces.bishop_board
+    };
+    while bishops.0 > 0 {
+        let bishop = Bitboard::from(bishops.0.isolate_highest_one());
+        bishops ^= bishop;
+        attempt_bishop_move_gen(moves, bishop, BishopDir::Northeast, board);
+        attempt_bishop_move_gen(moves, bishop, BishopDir::Northwest, board);
+        attempt_bishop_move_gen(moves, bishop, BishopDir::Southeast, board);
+        attempt_bishop_move_gen(moves, bishop, BishopDir::Southwest, board);
+    }
+}
+
+fn attempt_bishop_move_gen(
+    moves: &mut Vec<String>,
+    start_position: Bitboard,
+    direction: BishopDir,
+    board: Board,
+) {
+    let coord = Coord::from_bitboard(start_position);
+    let edge_diff = find_bishop_edge(coord, &direction);
+    for i in 1..edge_diff + 1 {
+        let end_position = find_bishop_end_position(start_position, i, &direction);
+        attempt_move_generation(moves, start_position, end_position, board);
+    }
+}
+
+fn find_bishop_edge(coord: Coord, direction: &BishopDir) -> u32 {
+    match direction {
+        BishopDir::Northeast => min(7 - coord.rank, 7 - coord.file),
+        BishopDir::Northwest => min(7 - coord.rank, coord.file),
+        BishopDir::Southeast => min(coord.rank, 7 - coord.file),
+        BishopDir::Southwest => min(coord.rank, coord.file),
+    }
+}
+
+fn find_bishop_end_position(
+    start_position: Bitboard,
+    diff: u32,
+    direction: &BishopDir,
+) -> Bitboard {
+    match direction {
+        BishopDir::Northeast => (start_position << (RANK * diff as u64)) << diff as u64,
+        BishopDir::Northwest => (start_position << (RANK * diff as u64)) >> diff as u64,
+        BishopDir::Southeast => (start_position >> (RANK * diff as u64)) << diff as u64,
+        BishopDir::Southwest => (start_position >> (RANK * diff as u64)) >> diff as u64,
+    }
 }
