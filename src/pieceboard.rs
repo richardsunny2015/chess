@@ -1,13 +1,13 @@
 use crate::bitboard::Bitboard;
 
 #[derive(Copy, Clone)]
-pub(crate) struct PieceBoard {
-    pub(crate) pawn_board: Bitboard,
-    pub(crate) knight_board: Bitboard,
-    pub(crate) king_board: Bitboard,
-    pub(crate) rook_board: Bitboard,
-    pub(crate) bishop_board: Bitboard,
-    pub(crate) queen_board: Bitboard,
+pub struct PieceBoard {
+    pub pawn_board: Bitboard,
+    pub knight_board: Bitboard,
+    pub king_board: Bitboard,
+    pub rook_board: Bitboard,
+    pub bishop_board: Bitboard,
+    pub queen_board: Bitboard,
 }
 
 impl Default for PieceBoard {
