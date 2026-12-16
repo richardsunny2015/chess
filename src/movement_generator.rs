@@ -3,7 +3,7 @@ use std::cmp::min;
 use crate::{
     bitboard::Bitboard,
     board::Board,
-    constants::{BishopDir, RANK},
+    constants::{BishopDir, RANK, RookDir},
     r#move::{Coord, Move, MoveCoord},
 };
 
@@ -13,6 +13,7 @@ pub fn generate_moves(board: Board) -> Vec<String> {
     generate_knight_moves(&mut moves, board);
     generate_king_moves(&mut moves, board);
     generate_bishop_moves(&mut moves, board);
+    generate_rook_moves(&mut moves, board);
     moves
 }
 
@@ -165,5 +166,53 @@ fn find_bishop_end_position(
         BishopDir::Northwest => (start_position << (RANK * diff as u64)) >> diff as u64,
         BishopDir::Southeast => (start_position >> (RANK * diff as u64)) << diff as u64,
         BishopDir::Southwest => (start_position >> (RANK * diff as u64)) >> diff as u64,
+    }
+}
+
+fn generate_rook_moves(moves: &mut Vec<String>, board: Board) {
+    let mut rooks = if board.white_turn {
+        board.white_pieces.rook_board
+    } else {
+        board.black_pieces.rook_board
+    };
+    while rooks.0 > 0 {
+        let rook = Bitboard::from(rooks.0.isolate_highest_one());
+        rooks ^= rook;
+        attempt_rook_move_gen(moves, rook, RookDir::North, board);
+        attempt_rook_move_gen(moves, rook, RookDir::East, board);
+        attempt_rook_move_gen(moves, rook, RookDir::South, board);
+        attempt_rook_move_gen(moves, rook, RookDir::West, board);
+    }
+}
+
+fn attempt_rook_move_gen(
+    moves: &mut Vec<String>,
+    start_position: Bitboard,
+    direction: RookDir,
+    board: Board,
+) {
+    let coord = Coord::from_bitboard(start_position);
+    let edge_diff = find_rook_edge(coord, &direction);
+    for i in 1..edge_diff + 1 {
+        let end_position = find_rook_end_position(start_position, i, &direction);
+        attempt_move_generation(moves, start_position, end_position, board);
+    }
+}
+
+fn find_rook_edge(coord: Coord, direction: &RookDir) -> u32 {
+    match direction {
+        RookDir::North => 7 - coord.rank,
+        RookDir::East => 7 - coord.file,
+        RookDir::South => coord.rank,
+        RookDir::West => coord.file,
+    }
+}
+
+fn find_rook_end_position(start_position: Bitboard, diff: u32, direction: &RookDir) -> Bitboard {
+    match direction {
+        RookDir::North => start_position << (RANK * diff as u64),
+        RookDir::East => start_position << diff as u64,
+        RookDir::South => start_position >> (RANK * diff as u64),
+        RookDir::West => start_position >> diff as u64,
     }
 }
