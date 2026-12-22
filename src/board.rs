@@ -1,8 +1,15 @@
 use crate::{
-    bitboard::Bitboard, castle_state::CastleState, constants::{BLACK_KING_START, BLACK_LEFT_ROOK_START, BLACK_RIGHT_ROOK_START, Pieces, RANK, WHITE_KING_START, WHITE_LEFT_ROOK_START, WHITE_RIGHT_ROOK_START}, r#move::{
+    bitboard::Bitboard,
+    castle_state::{CastleState, is_castling_move},
+    constants::{
+        BLACK_KING_START, BLACK_LEFT_ROOK_START, BLACK_RIGHT_ROOK_START, Pieces, RANK,
+        WHITE_KING_START, WHITE_LEFT_ROOK_START, WHITE_RIGHT_ROOK_START,
+    },
+    r#move::{
         Coord, LastMove, Move, MoveCoord, generate_bishop_movement_board,
         generate_rook_movement_board,
-    }, pieceboard::PieceBoard,
+    },
+    pieceboard::PieceBoard,
 };
 use anyhow::{Result, bail, ensure};
 
@@ -15,7 +22,7 @@ pub struct Board {
 
     pub white_turn: bool,
     pub last_move: LastMove,
-    pub castle_state: CastleState
+    pub castle_state: CastleState,
 }
 
 impl Board {
@@ -76,7 +83,7 @@ impl Board {
             start_position,
             end_position: _,
             move_coord: _,
-            promotion: _
+            promotion: _,
         } = next_move;
         if start_position.0 & side_pieces.pawn_board.0 > 0 {
             Ok(Pieces::Pawn)
@@ -99,7 +106,7 @@ impl Board {
             start_position,
             end_position,
             move_coord,
-            promotion: _
+            promotion: _,
         }: Move = next_move;
 
         let MoveCoord {
@@ -137,11 +144,7 @@ impl Board {
                 } else {
                     ensure!(start_rank > end_rank, "black can't go backwards");
                 }
-                let pawn_rank = if self.white_turn {
-                    1
-                } else {
-                    6
-                };
+                let pawn_rank = if self.white_turn { 1 } else { 6 };
 
                 if move_coord.get_file_diff() == 0 {
                     ensure!(
@@ -150,7 +153,8 @@ impl Board {
                     );
                     ensure!(
                         move_coord.get_rank_diff() == 1
-                        || (move_coord.get_rank_diff() == 2 && move_coord.start_rank == pawn_rank),
+                            || (move_coord.get_rank_diff() == 2
+                                && move_coord.start_rank == pawn_rank),
                         "pawns can only push 1 space up or 2 spaces from starting rank"
                     )
                 }
@@ -239,15 +243,22 @@ impl Board {
             Pieces::King => {
                 let rank_diff = move_coord.get_rank_diff();
                 let file_diff = move_coord.get_file_diff();
-                ensure!(
-                    // horizontal
-                    (rank_diff == 0 && file_diff == 1)
-                    // vertical
-                    || (rank_diff == 1 && file_diff == 0)
-                    // diagonal
-                    || (rank_diff == file_diff && rank_diff == 1),
-                    "you must make valid king move"
-                );
+                if !is_castling_move(next_move) {
+                    ensure!(
+                        // horizontal
+                        (rank_diff == 0 && file_diff == 1)
+                        // vertical
+                        || (rank_diff == 1 && file_diff == 0)
+                        // diagonal
+                        || (rank_diff == file_diff && rank_diff == 1),
+                        "you must make valid king move"
+                    );
+                } else {
+                    ensure!(
+                        self.valid_king_castle(next_move),
+                        "you must castle correctly"
+                    );
+                }
             }
         }
         Ok(())
@@ -258,7 +269,7 @@ impl Board {
             start_position,
             end_position,
             move_coord,
-            promotion: _
+            promotion: _,
         } = next_move;
 
         let piece = self.get_move_piece(next_move)?;
@@ -334,7 +345,33 @@ impl Board {
                     *opp ^= end_position;
                 }
                 *piece_board ^= start_position | end_position;
-                self.castle_state.update_rook_state(self.white_turn, next_move);
+                self.castle_state
+                    .update_rook_state(self.white_turn, next_move);
+            }
+            Pieces::King => {
+                if !is_castling_move(next_move) {
+                    if is_take {
+                        ensure!(*opp & end_position != 0, "invalid taking move");
+                        *opp ^= end_position;
+                    }
+                    *piece_board ^= start_position | end_position;
+                } else {
+                    *piece_board ^= start_position | end_position;
+                    let (rook_board, left_rook_start, right_rook_start) = if self.white_turn {
+                        (&mut self.white_pieces.rook_board, Bitboard::from(WHITE_LEFT_ROOK_START), Bitboard::from(WHITE_RIGHT_ROOK_START))
+                    } else {
+                        (&mut self.black_pieces.rook_board, Bitboard::from(BLACK_LEFT_ROOK_START), Bitboard::from(BLACK_RIGHT_ROOK_START))
+                    };
+                    let left = start_position > end_position;
+                    let (rook_start, rook_end) = if left {
+                        (left_rook_start, end_position << 1)
+                    } else {
+                        (right_rook_start, end_position >> 1)
+                    };
+
+                    *rook_board ^= rook_start | rook_end;
+                }
+                self.castle_state.update_king_state(self.white_turn, next_move);
             }
             _ => {
                 if is_take {
@@ -379,6 +416,39 @@ impl Board {
         opp_pieces.queen_board &= *opp_side;
         opp_pieces.rook_board &= *opp_side;
     }
+    fn valid_king_castle(&self, next_move: Move) -> bool {
+        let Move {
+            start_position,
+            end_position,
+            move_coord: _,
+            promotion: _,
+        } = next_move;
+        let (mut current_pieces, current_side, opp_pieces) = if self.white_turn {
+            (self.white_pieces, self.white, self.black_pieces)
+        } else {
+            (self.black_pieces, self.black, self.white_pieces)
+        };
+        let left = start_position > end_position;
+        let mut valid = true;
+
+        if self.castle_state.can_castle(self.white_turn, next_move) && self.king_checked().is_ok() {
+            for _space in 0..2 {
+                if left {
+                    current_pieces.king_board >>= 1;
+                } else {
+                    current_pieces.king_board <<= 1;
+                }
+                if current_pieces.king_board & current_side != 0
+                    || ensure_check(current_pieces, self.white_turn, opp_pieces).is_err()
+                {
+                    valid = false
+                }
+            }
+            valid
+        } else {
+            false
+        }
+    }
     // checks to see if king of current side is in check
     fn king_checked(self) -> Result<()> {
         let (current_pieces, opp_pieces) = if self.white_turn {
@@ -387,15 +457,7 @@ impl Board {
             (self.black_pieces, self.white_pieces)
         };
 
-        ensure!(
-            !(pawn_checks_king(current_pieces, self.white_turn, opp_pieces)
-                || rook_checks_king(current_pieces, opp_pieces)
-                || bishop_checks_king(current_pieces, opp_pieces)
-                || knight_checks_king(current_pieces, opp_pieces)
-                || king_checks_king(current_pieces, opp_pieces)),
-            "King is checked!"
-        );
-        Ok(())
+        ensure_check(current_pieces, self.white_turn, opp_pieces)
     }
     pub(crate) fn make_move(&mut self, chess_move: &str) -> Result<()> {
         let next_move = Move::try_from(chess_move)?;
@@ -444,9 +506,25 @@ impl Default for Board {
             black_pieces,
             white_turn: true,
             last_move: Move::default().to_last_move(Pieces::Pawn),
-            castle_state: CastleState::default()
+            castle_state: CastleState::default(),
         }
     }
+}
+
+fn ensure_check(
+    current_pieces: PieceBoard,
+    white_turn: bool,
+    opp_pieces: PieceBoard,
+) -> Result<()> {
+    ensure!(
+        !(pawn_checks_king(current_pieces, white_turn, opp_pieces)
+            || rook_checks_king(current_pieces, opp_pieces)
+            || bishop_checks_king(current_pieces, opp_pieces)
+            || knight_checks_king(current_pieces, opp_pieces)
+            || king_checks_king(current_pieces, opp_pieces)),
+        "King is checked!"
+    );
+    Ok(())
 }
 
 fn pawn_checks_king(current_pieces: PieceBoard, white_turn: bool, opp_pieces: PieceBoard) -> bool {
@@ -499,7 +577,7 @@ fn rook_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> bool 
             start_position: rook,
             end_position: current_pieces.king_board,
             move_coord: MoveCoord::generate_coord(rook, current_pieces.king_board),
-            promotion: None
+            promotion: None,
         };
         let move_coord = rook_move.move_coord;
         if move_coord.get_rank_diff() == 0 || move_coord.get_file_diff() == 0 {
@@ -522,7 +600,7 @@ fn bishop_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> boo
             start_position: bishop,
             end_position: current_pieces.king_board,
             move_coord: MoveCoord::generate_coord(bishop, current_pieces.king_board),
-            promotion: None
+            promotion: None,
         };
         if bishop_move.move_coord.get_file_diff() == bishop_move.move_coord.get_rank_diff() {
             let movement_board = generate_bishop_movement_board(bishop_move);
@@ -544,7 +622,7 @@ fn knight_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> boo
             start_position: knight,
             end_position: king,
             move_coord: MoveCoord::generate_coord(knight, king),
-            promotion: None
+            promotion: None,
         };
         let move_coord = knight_move.move_coord;
         let file_diff = move_coord.get_file_diff();
@@ -563,7 +641,7 @@ fn king_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> bool 
         start_position: opp_king,
         end_position: curr_king,
         move_coord: MoveCoord::generate_coord(opp_king, curr_king),
-        promotion: None
+        promotion: None,
     };
     let move_coord = king_move.move_coord;
     let (rank_diff, file_diff) = (move_coord.get_rank_diff(), move_coord.get_file_diff());

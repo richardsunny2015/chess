@@ -1,10 +1,7 @@
 use std::cmp::min;
 
 use crate::{
-    bitboard::Bitboard,
-    board::Board,
-    constants::{BishopDir, RANK, RookDir},
-    r#move::{Coord, Move, MoveCoord},
+    bitboard::Bitboard, board::Board, constants::{BLACK_KING_START, BishopDir, RANK, RookDir, WHITE_KING_START}, r#move::{Coord, Move, MoveCoord},
 };
 
 pub fn generate_moves(board: Board) -> Vec<String> {
@@ -95,11 +92,17 @@ fn generate_knight_moves(moves: &mut Vec<String>, board: Board) {
 }
 
 fn generate_king_moves(moves: &mut Vec<String>, board: Board) {
-    let king = if board.white_turn {
-        board.white_pieces.king_board
+    let (king, king_start_position) = if board.white_turn {
+        (board.white_pieces.king_board, Bitboard::from(WHITE_KING_START))
     } else {
-        board.black_pieces.king_board
+        (board.black_pieces.king_board, Bitboard::from(BLACK_KING_START))
     };
+    if king.0 & king_start_position.0 > 0 {
+        let two_west = king >> 2;
+        let two_east = king << 2;
+        attempt_move_generation(moves, king, two_west, board);
+        attempt_move_generation(moves, king, two_east, board);
+    }
     let north = king << RANK;
     let north_east = (king << RANK) << 1;
     let east = king << 1;

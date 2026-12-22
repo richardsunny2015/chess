@@ -1,10 +1,7 @@
 use crate::{
-    bitboard::Bitboard,
-    constants::{
-        BLACK_LEFT_ROOK_START, BLACK_RIGHT_ROOK_START, WHITE_LEFT_ROOK_START,
-        WHITE_RIGHT_ROOK_START,
-    },
-    r#move::Move,
+    bitboard::Bitboard, constants::{
+        BLACK_KING_START, BLACK_LEFT_ROOK_START, BLACK_RIGHT_ROOK_START, WHITE_KING_START, WHITE_LEFT_ROOK_START, WHITE_RIGHT_ROOK_START,
+    }, r#move::Move,
 };
 
 #[derive(Clone, Copy)]
@@ -29,6 +26,7 @@ pub struct CastleState {
 
 trait SideCastleState {
     fn update_rook_state(&mut self, next_move: Move);
+    fn update_king_state(&mut self, next_move: Move);
     fn can_castle(&self, next_move: Move) -> bool;
 }
 
@@ -54,10 +52,21 @@ impl SideCastleState for WhiteCastleState {
             move_coord: _,
             promotion: _,
         } = next_move;
-        if start_position == Bitboard::from(WHITE_LEFT_ROOK_START) {
+        if start_position & Bitboard::from(WHITE_LEFT_ROOK_START) != 0 {
             self.left_rook_has_moved = true;
-        } else if start_position == Bitboard::from(WHITE_RIGHT_ROOK_START) {
+        } else if start_position & Bitboard::from(WHITE_RIGHT_ROOK_START) != 0 {
             self.right_rook_has_moved = true;
+        }
+    }
+    fn update_king_state(&mut self, next_move: Move) {
+        let Move {
+            start_position,
+            end_position: _,
+            move_coord: _,
+            promotion: _,
+        } = next_move;
+        if start_position & Bitboard::from(WHITE_KING_START) != 0 {
+            self.king_has_moved = true;
         }
     }
 }
@@ -84,10 +93,21 @@ impl SideCastleState for BlackCastleState {
             move_coord: _,
             promotion: _,
         } = next_move;
-        if start_position == Bitboard::from(BLACK_LEFT_ROOK_START) {
+        if start_position & Bitboard::from(BLACK_LEFT_ROOK_START) != 0 {
             self.left_rook_has_moved = true;
-        } else if start_position == Bitboard::from(BLACK_RIGHT_ROOK_START) {
+        } else if start_position & Bitboard::from(BLACK_RIGHT_ROOK_START) != 0 {
             self.right_rook_has_moved = true;
+        }
+    }
+    fn update_king_state(&mut self, next_move: Move) {
+        let Move {
+            start_position,
+            end_position: _,
+            move_coord: _,
+            promotion: _,
+        } = next_move;
+        if start_position & Bitboard::from(BLACK_KING_START) != 0 {
+            self.king_has_moved = true;
         }
     }
 }
@@ -107,6 +127,17 @@ impl CastleState {
             self.black_castle.update_rook_state(next_move);
         }
     }
+    pub fn update_king_state(&mut self, white_turn: bool, next_move: Move) {
+        if white_turn {
+            self.white_castle.update_king_state(next_move);
+        } else {
+            self.black_castle.update_king_state(next_move);
+        }
+    }
+}
+
+pub fn is_castling_move(next_move: Move) -> bool {
+    next_move.move_coord.get_file_diff() == 2 && next_move.move_coord.get_rank_diff() == 0
 }
 
 impl Default for WhiteCastleState {
@@ -140,7 +171,10 @@ impl Default for CastleState {
 #[cfg(test)]
 mod tests {
     use crate::{
-        bitboard::Bitboard, castle_state::{self, CastleState}, constants::{BLACK_RIGHT_ROOK_START, RANK, WHITE_LEFT_ROOK_START}, r#move::{Move, MoveCoord},
+        bitboard::Bitboard,
+        castle_state::{self, CastleState},
+        constants::{BLACK_RIGHT_ROOK_START, RANK, WHITE_LEFT_ROOK_START},
+        r#move::{Move, MoveCoord},
     };
 
     #[test]
