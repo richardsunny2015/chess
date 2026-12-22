@@ -1,7 +1,10 @@
 use crate::{
-    bitboard::Bitboard, constants::{
-        BLACK_KING_START, BLACK_LEFT_ROOK_START, BLACK_RIGHT_ROOK_START, WHITE_KING_START, WHITE_LEFT_ROOK_START, WHITE_RIGHT_ROOK_START,
-    }, r#move::Move,
+    bitboard::Bitboard,
+    constants::{
+        BLACK_KING_START, BLACK_LEFT_ROOK_START, BLACK_RIGHT_ROOK_START, WHITE_KING_START,
+        WHITE_LEFT_ROOK_START, WHITE_RIGHT_ROOK_START,
+    },
+    r#move::Move,
 };
 
 #[derive(Clone, Copy)]
@@ -172,7 +175,7 @@ impl Default for CastleState {
 mod tests {
     use crate::{
         bitboard::Bitboard,
-        castle_state::{self, CastleState},
+        castle_state::CastleState,
         constants::{BLACK_RIGHT_ROOK_START, RANK, WHITE_LEFT_ROOK_START},
         r#move::{Move, MoveCoord},
     };

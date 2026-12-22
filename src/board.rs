@@ -691,7 +691,7 @@ mod tests {
             Board, bishop_checks_king, king_checks_king, knight_checks_king, pawn_checks_king,
             rook_checks_king,
         },
-        castle_state::{self, CastleState},
+        castle_state::CastleState,
         constants::{BLACK_KING_START, RANK, WHITE_KING_START},
         r#move::{LastMove, Move},
         pieceboard::PieceBoard,
