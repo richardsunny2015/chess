@@ -2,8 +2,9 @@ use crate::{
     bitboard::Bitboard,
     castle_state::{CastleState, is_castling_move},
     constants::{
-        BLACK_KING_START, BLACK_LEFT_ROOK_START, BLACK_RIGHT_ROOK_START, Pieces, RANK,
-        WHITE_KING_START, WHITE_LEFT_ROOK_START, WHITE_RIGHT_ROOK_START,
+        BLACK_KING_START, BLACK_LEFT_ROOK_START, BLACK_PAWN_END_RANK, BLACK_PAWN_START_RANK,
+        BLACK_RIGHT_ROOK_START, Pieces, RANK, WHITE_KING_START, WHITE_LEFT_ROOK_START,
+        WHITE_PAWN_END_RANK, WHITE_PAWN_START_RANK, WHITE_RIGHT_ROOK_START,
     },
     r#move::{
         Coord, LastMove, Move, MoveCoord, generate_bishop_movement_board,
@@ -106,7 +107,7 @@ impl Board {
             start_position,
             end_position,
             move_coord,
-            promotion: _,
+            promotion,
         }: Move = next_move;
 
         let MoveCoord {
@@ -144,7 +145,11 @@ impl Board {
                 } else {
                     ensure!(start_rank > end_rank, "black can't go backwards");
                 }
-                let pawn_rank = if self.white_turn { 1 } else { 6 };
+                let (pawn_start_rank, pawn_end_rank) = if self.white_turn {
+                    (WHITE_PAWN_START_RANK, WHITE_PAWN_END_RANK)
+                } else {
+                    (BLACK_PAWN_START_RANK, BLACK_PAWN_END_RANK)
+                };
 
                 if move_coord.get_file_diff() == 0 {
                     ensure!(
@@ -154,7 +159,7 @@ impl Board {
                     ensure!(
                         move_coord.get_rank_diff() == 1
                             || (move_coord.get_rank_diff() == 2
-                                && move_coord.start_rank == pawn_rank),
+                                && move_coord.start_rank == pawn_start_rank),
                         "pawns can only push 1 space up or 2 spaces from starting rank"
                     )
                 }
@@ -162,6 +167,12 @@ impl Board {
                     ensure!(
                         move_coord.get_rank_diff() == 1 && move_coord.get_file_diff() == 1,
                         "pawns can only move diagonally 1 space"
+                    )
+                }
+                if move_coord.end_rank == pawn_end_rank {
+                    ensure!(
+                        promotion.is_some(),
+                        "pawns must be promoted when moving to last rank"
                     )
                 }
             }
@@ -269,7 +280,7 @@ impl Board {
             start_position,
             end_position,
             move_coord,
-            promotion: _,
+            promotion,
         } = next_move;
 
         let piece = self.get_move_piece(next_move)?;
@@ -338,6 +349,19 @@ impl Board {
                     let mask = start_position | end_position;
                     *piece_board ^= mask;
                 }
+
+                if promotion.is_some() {
+                    // remove pawn
+                    *piece_board ^= end_position;
+                    // add promotion
+                    match promotion.unwrap() {
+                        Pieces::Bishop => side_pieces.bishop_board ^= end_position,
+                        Pieces::Knight => side_pieces.knight_board ^= end_position,
+                        Pieces::Queen => side_pieces.queen_board ^= end_position,
+                        Pieces::Rook => side_pieces.rook_board ^= end_position,
+                        _ => bail!("invalid promotional piece"),
+                    }
+                }
             }
             Pieces::Rook => {
                 if is_take {
@@ -358,9 +382,17 @@ impl Board {
                 } else {
                     *piece_board ^= start_position | end_position;
                     let (rook_board, left_rook_start, right_rook_start) = if self.white_turn {
-                        (&mut self.white_pieces.rook_board, Bitboard::from(WHITE_LEFT_ROOK_START), Bitboard::from(WHITE_RIGHT_ROOK_START))
+                        (
+                            &mut self.white_pieces.rook_board,
+                            Bitboard::from(WHITE_LEFT_ROOK_START),
+                            Bitboard::from(WHITE_RIGHT_ROOK_START),
+                        )
                     } else {
-                        (&mut self.black_pieces.rook_board, Bitboard::from(BLACK_LEFT_ROOK_START), Bitboard::from(BLACK_RIGHT_ROOK_START))
+                        (
+                            &mut self.black_pieces.rook_board,
+                            Bitboard::from(BLACK_LEFT_ROOK_START),
+                            Bitboard::from(BLACK_RIGHT_ROOK_START),
+                        )
                     };
                     let left = start_position > end_position;
                     let (rook_start, rook_end) = if left {
@@ -371,7 +403,8 @@ impl Board {
 
                     *rook_board ^= rook_start | rook_end;
                 }
-                self.castle_state.update_king_state(self.white_turn, next_move);
+                self.castle_state
+                    .update_king_state(self.white_turn, next_move);
             }
             _ => {
                 if is_take {
@@ -655,10 +688,12 @@ mod tests {
     use crate::{
         bitboard::Bitboard,
         board::{
-            bishop_checks_king, king_checks_king, knight_checks_king, pawn_checks_king,
+            Board, bishop_checks_king, king_checks_king, knight_checks_king, pawn_checks_king,
             rook_checks_king,
         },
-        constants::RANK,
+        castle_state::{self, CastleState},
+        constants::{BLACK_KING_START, RANK, WHITE_KING_START},
+        r#move::{LastMove, Move},
         pieceboard::PieceBoard,
     };
 
@@ -769,5 +804,32 @@ mod tests {
 
         black_pieces.king_board >>= 3;
         assert!(!king_checks_king(white_pieces, black_pieces));
+    }
+    #[test]
+    fn promotions_are_allowed() {
+        let white_king = Bitboard::from(WHITE_KING_START);
+        let black_king = Bitboard::from(BLACK_KING_START);
+        let white_pawn = Bitboard::from(0b0000_0001 << (RANK * 6)); // second to last rank
+        let mut white_pieces = PieceBoard::default();
+        let mut black_pieces = PieceBoard::default();
+
+        white_pieces.king_board = white_king;
+        white_pieces.pawn_board = white_pawn;
+        black_pieces.king_board = black_king;
+
+        let mut board = Board {
+            white_pieces,
+            black_pieces,
+            white: white_pieces.combine_boards(),
+            black: black_pieces.combine_boards(),
+            white_turn: true,
+            last_move: LastMove::default(),
+            castle_state: CastleState::default(),
+        };
+        board.make_move("a7a8q").unwrap();
+
+        assert_eq!(board.white_pieces.pawn_board, 0);
+        assert!(board.white_pieces.queen_board & Move::to_position("a8") != 0);
+        assert!(board.king_checked().is_err()); // black king is checked
     }
 }

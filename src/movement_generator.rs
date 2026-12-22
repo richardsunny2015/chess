@@ -1,7 +1,13 @@
 use std::cmp::min;
 
 use crate::{
-    bitboard::Bitboard, board::Board, constants::{BLACK_KING_START, BishopDir, RANK, RookDir, WHITE_KING_START}, r#move::{Coord, Move, MoveCoord},
+    bitboard::Bitboard,
+    board::Board,
+    constants::{
+        BLACK_KING_START, BLACK_PAWN_END_RANK, BishopDir, Pieces, RANK, RookDir, WHITE_KING_START,
+        WHITE_PAWN_END_RANK,
+    },
+    r#move::{Coord, Move, MoveCoord},
 };
 
 pub fn generate_moves(board: Board) -> Vec<String> {
@@ -19,13 +25,14 @@ fn attempt_move_generation(
     moves: &mut Vec<String>,
     start_position: Bitboard,
     end_position: Bitboard,
+    promotion: Option<Pieces>,
     board: Board,
 ) {
     let next_move = Move {
         start_position,
         end_position,
         move_coord: MoveCoord::generate_coord(start_position, end_position),
-        promotion: None
+        promotion,
     };
     let mut temp = board;
     if next_move.end_position.0 > 0 && temp.make_move(&next_move.to_string()).is_ok() {
@@ -54,11 +61,18 @@ fn generate_pawn_moves(moves: &mut Vec<String>, board: Board) {
         };
         let left_diag = forward >> 1;
         let right_diag = forward << 1;
+        let coord = Coord::from_bitboard(forward);
+        let mut promotion = None;
+        if (board.white_turn && WHITE_PAWN_END_RANK == coord.rank)
+            || (!board.white_turn && BLACK_PAWN_END_RANK == coord.rank)
+        {
+            promotion = Some(Pieces::Queen);
+        }
 
-        attempt_move_generation(moves, pawn, forward, board);
-        attempt_move_generation(moves, pawn, forward_twice, board);
-        attempt_move_generation(moves, pawn, left_diag, board);
-        attempt_move_generation(moves, pawn, right_diag, board);
+        attempt_move_generation(moves, pawn, forward, promotion, board);
+        attempt_move_generation(moves, pawn, forward_twice, promotion, board);
+        attempt_move_generation(moves, pawn, left_diag, promotion, board);
+        attempt_move_generation(moves, pawn, right_diag, promotion, board);
     }
 }
 
@@ -80,28 +94,34 @@ fn generate_knight_moves(moves: &mut Vec<String>, board: Board) {
         let two_right_one_up = (knight << RANK) << 2;
         let two_right_one_down = (knight >> RANK) << 2;
 
-        attempt_move_generation(moves, knight, two_up_one_left, board);
-        attempt_move_generation(moves, knight, two_up_one_right, board);
-        attempt_move_generation(moves, knight, two_down_one_left, board);
-        attempt_move_generation(moves, knight, two_down_one_right, board);
-        attempt_move_generation(moves, knight, two_left_one_up, board);
-        attempt_move_generation(moves, knight, two_left_one_down, board);
-        attempt_move_generation(moves, knight, two_right_one_up, board);
-        attempt_move_generation(moves, knight, two_right_one_down, board);
+        attempt_move_generation(moves, knight, two_up_one_left, None, board);
+        attempt_move_generation(moves, knight, two_up_one_right, None, board);
+        attempt_move_generation(moves, knight, two_down_one_left, None, board);
+        attempt_move_generation(moves, knight, two_down_one_right, None, board);
+        attempt_move_generation(moves, knight, two_left_one_up, None, board);
+        attempt_move_generation(moves, knight, two_left_one_down, None, board);
+        attempt_move_generation(moves, knight, two_right_one_up, None, board);
+        attempt_move_generation(moves, knight, two_right_one_down, None, board);
     }
 }
 
 fn generate_king_moves(moves: &mut Vec<String>, board: Board) {
     let (king, king_start_position) = if board.white_turn {
-        (board.white_pieces.king_board, Bitboard::from(WHITE_KING_START))
+        (
+            board.white_pieces.king_board,
+            Bitboard::from(WHITE_KING_START),
+        )
     } else {
-        (board.black_pieces.king_board, Bitboard::from(BLACK_KING_START))
+        (
+            board.black_pieces.king_board,
+            Bitboard::from(BLACK_KING_START),
+        )
     };
     if king.0 & king_start_position.0 > 0 {
         let two_west = king >> 2;
         let two_east = king << 2;
-        attempt_move_generation(moves, king, two_west, board);
-        attempt_move_generation(moves, king, two_east, board);
+        attempt_move_generation(moves, king, two_west, None, board);
+        attempt_move_generation(moves, king, two_east, None, board);
     }
     let north = king << RANK;
     let north_east = (king << RANK) << 1;
@@ -112,14 +132,14 @@ fn generate_king_moves(moves: &mut Vec<String>, board: Board) {
     let west = king >> 1;
     let north_west = (king << RANK) >> 1;
 
-    attempt_move_generation(moves, king, north, board);
-    attempt_move_generation(moves, king, north_east, board);
-    attempt_move_generation(moves, king, east, board);
-    attempt_move_generation(moves, king, south_east, board);
-    attempt_move_generation(moves, king, south, board);
-    attempt_move_generation(moves, king, south_west, board);
-    attempt_move_generation(moves, king, west, board);
-    attempt_move_generation(moves, king, north_west, board);
+    attempt_move_generation(moves, king, north, None, board);
+    attempt_move_generation(moves, king, north_east, None, board);
+    attempt_move_generation(moves, king, east, None, board);
+    attempt_move_generation(moves, king, south_east, None, board);
+    attempt_move_generation(moves, king, south, None, board);
+    attempt_move_generation(moves, king, south_west, None, board);
+    attempt_move_generation(moves, king, west, None, board);
+    attempt_move_generation(moves, king, north_west, None, board);
 }
 
 fn generate_bishop_moves(moves: &mut Vec<String>, board: Board) {
@@ -148,7 +168,7 @@ fn attempt_bishop_move_gen(
     let edge_diff = find_bishop_edge(coord, &direction);
     for i in 1..edge_diff + 1 {
         let end_position = find_bishop_end_position(start_position, i, &direction);
-        attempt_move_generation(moves, start_position, end_position, board);
+        attempt_move_generation(moves, start_position, end_position, None, board);
     }
 }
 
@@ -200,7 +220,7 @@ fn attempt_rook_move_gen(
     let edge_diff = find_rook_edge(coord, &direction);
     for i in 1..edge_diff + 1 {
         let end_position = find_rook_end_position(start_position, i, &direction);
-        attempt_move_generation(moves, start_position, end_position, board);
+        attempt_move_generation(moves, start_position, end_position, None, board);
     }
 }
 

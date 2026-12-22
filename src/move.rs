@@ -82,7 +82,17 @@ impl Move {
         } = self.move_coord;
         let start_file_str = FILES[start_file as usize];
         let end_file_str = FILES[end_file as usize];
-        format!("{}{}{}{}", start_file_str, start_rank + 1, end_file_str, end_rank + 1)
+        let mut result = format!("{}{}{}{}", start_file_str, start_rank + 1, end_file_str, end_rank + 1);
+        if self.promotion.is_some() {
+            result += match self.promotion.unwrap() {
+                Pieces::Bishop => "b",
+                Pieces::Knight => "n",
+                Pieces::Queen => "q",
+                Pieces::Rook => "r",
+                _ => ""
+            };
+        }
+        result
     }
     pub(crate) fn to_last_move(&self, piece: Pieces) -> LastMove {
         LastMove { last_move: *self, piece }
