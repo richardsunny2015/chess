@@ -20,7 +20,7 @@ pub enum RookDir {
     North,
     East,
     South,
-    West
+    West,
 }
 
 pub const FILES: [&str; 8] = ["a", "b", "c", "d", "e", "f", "g", "h"];
