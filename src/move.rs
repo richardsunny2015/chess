@@ -1,11 +1,12 @@
 use crate::{
-    bitboard::Bitboard, constants::{FILES, Pieces, RANK},
+    bitboard::Bitboard,
+    constants::{FILES, Pieces, RANK},
 };
 
 #[derive(Clone, Copy)]
 pub struct LastMove {
     pub last_move: Move,
-    pub piece: Pieces
+    pub piece: Pieces,
 }
 
 impl Default for LastMove {
@@ -63,6 +64,7 @@ pub struct Move {
     pub start_position: Bitboard,
     pub end_position: Bitboard,
     pub move_coord: MoveCoord,
+    pub promotion: Option<Pieces>,
 }
 
 impl Move {
@@ -81,10 +83,29 @@ impl Move {
         } = self.move_coord;
         let start_file_str = FILES[start_file as usize];
         let end_file_str = FILES[end_file as usize];
-        format!("{}{}{}{}", start_file_str, start_rank + 1, end_file_str, end_rank + 1)
+        let mut result = format!(
+            "{}{}{}{}",
+            start_file_str,
+            start_rank + 1,
+            end_file_str,
+            end_rank + 1
+        );
+        if self.promotion.is_some() {
+            result += match self.promotion.unwrap() {
+                Pieces::Bishop => "b",
+                Pieces::Knight => "n",
+                Pieces::Queen => "q",
+                Pieces::Rook => "r",
+                _ => "",
+            };
+        }
+        result
     }
     pub(crate) fn to_last_move(&self, piece: Pieces) -> LastMove {
-        LastMove { last_move: *self, piece }
+        LastMove {
+            last_move: *self,
+            piece,
+        }
     }
 }
 
@@ -99,6 +120,7 @@ impl Default for Move {
                 end_rank: 0,
                 end_file: 0,
             },
+            promotion: None,
         }
     }
 }
@@ -110,6 +132,7 @@ pub(crate) fn generate_bishop_movement_board(next_move: Move) -> Bitboard {
         start_position,
         end_position: _,
         move_coord,
+        promotion: _,
     } = next_move;
     let MoveCoord {
         start_rank,
@@ -160,6 +183,7 @@ pub(crate) fn generate_rook_movement_board(next_move: Move) -> Bitboard {
         start_position,
         end_position: _,
         move_coord,
+        promotion: _,
     } = next_move;
     let MoveCoord {
         start_rank,

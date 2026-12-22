@@ -1,11 +1,19 @@
 pub(crate) mod board;
-mod r#move;
+pub mod castle_state;
 mod constants;
-pub(crate) mod pieceboard;
+mod r#move;
 pub mod movement_generator;
+pub(crate) mod pieceboard;
 use anyhow::{Result, anyhow};
+use rand::seq::IteratorRandom;
+use regex::Regex;
 
-use crate::{board::Board, r#move::{Move, MoveCoord}, movement_generator::generate_moves};
+use crate::{
+    board::Board,
+    constants::Pieces,
+    r#move::{Move, MoveCoord},
+    movement_generator::generate_moves,
+};
 
 mod bitboard;
 
@@ -20,6 +28,15 @@ impl<'a> TryFrom<&'a str> for Move {
         let start_rank = parts.next().ok_or_else(|| anyhow!("expected start rank"))?;
         let end_file = parts.next().ok_or_else(|| anyhow!("expected end file"))?;
         let end_rank = parts.next().ok_or_else(|| anyhow!("expected end rank"))?;
+        let promotion_part = parts.next().unwrap_or("");
+        let promotion = match promotion_part {
+            "q" => Some(Pieces::Queen),
+            "n" => Some(Pieces::Knight),
+            "b" => Some(Pieces::Bishop),
+            "r" => Some(Pieces::Rook),
+            _ => None,
+        };
+
         let start_position = Move::to_position(&[start_file, start_rank].join(""));
 
         let end_position = Move::to_position(&[end_file, end_rank].join(""));
@@ -29,46 +46,77 @@ impl<'a> TryFrom<&'a str> for Move {
             start_position,
             end_position,
             move_coord,
+            promotion,
         })
     }
 }
 
-use std::io::{self, Write};
+use std::io::{self};
 
 fn main() -> io::Result<()> {
     let mut board = Board::default();
+    let mut game_started = false;
     let mut input = String::new();
+    let re = Regex::new(r"[a-z][1-8][a-z][1-8]?").unwrap();
 
     board.print();
 
     loop {
-        // implement move selection
-        // println!("{:?}", generate_moves(board));
-        print!("> ");
-        io::stdout().flush()?;
-
         input.clear();
 
         if io::stdin().read_line(&mut input)? == 0 {
             break;
         }
 
-        match input.trim() {
-            "exit" | "quit" => break,
-            "" => continue,
-            cmd => {
-                let prev = board;
-                if let Err(msg) = board.make_move(cmd) {
-                    println!("invalid move! {:?}", msg);
-                    board = prev;
-                }
+        let mut parts = input.split_ascii_whitespace();
+        let command = parts
+            .next()
+            .ok_or_else(|| anyhow!("failed to parse command"));
 
-                board.print();
+        match command.unwrap() {
+            "uci" => {
+                println!("id name RC_Chess");
+                println!("id author RL");
+                println!("uciok")
             }
-        }
+            "ucinewgame" => {
+                board = Board::default();
+                game_started = false;
+            }
+            "exit" | "quit" => break,
+            "isready" => println!("readyok"),
+            "position" => {
+                let moves: Vec<&str> = parts.filter(|s| re.is_match(s)).collect();
 
-        println!();
-        println!();
+                if !moves.is_empty() {
+                    if !game_started {
+                        for next_move in moves {
+                            let prev = board;
+                            if let Err(msg) = board.make_move(next_move) {
+                                println!("invalid move! {:?}", msg);
+                                board = prev;
+                            }
+                        }
+                    } else {
+                        let next_move = moves.last().unwrap();
+                        let prev = board;
+                        if let Err(msg) = board.make_move(next_move) {
+                            println!("invalid move! {:?}", msg);
+                            board = prev;
+                        }
+                    }
+                }
+                game_started = true;
+            }
+            "go" => {
+                let next_moves = generate_moves(board);
+
+                let next_move = next_moves.iter().choose(&mut rand::rng()).unwrap();
+                board.make_move(next_move).unwrap();
+                println!("bestmove {}", next_move);
+            }
+            _ => continue,
+        }
     }
 
     Ok(())
@@ -76,9 +124,12 @@ fn main() -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use crate::{bitboard::Bitboard, board::Board, constants::Pieces, r#move::LastMove, pieceboard::PieceBoard};
+    use crate::{
+        bitboard::Bitboard, board::Board, castle_state::CastleState, constants::Pieces,
+        r#move::LastMove, pieceboard::PieceBoard,
+    };
 
-use super::*;
+    use super::*;
 
     #[test]
     fn to_position_a1_is_bottom_left() {
@@ -176,6 +227,7 @@ use super::*;
             },
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default(),
         };
         assert!(board.make_move("e4e5").is_err());
         board.white_turn = false;
@@ -221,6 +273,7 @@ use super::*;
                 queen_board: Bitboard::from(0),
             },
             last_move: LastMove::default(),
+            castle_state: CastleState::default(),
         };
 
         board.make_move("d5e4").unwrap();
@@ -277,6 +330,7 @@ use super::*;
             },
             white_turn: false,
             last_move: LastMove::default(),
+            castle_state: CastleState::default(),
         };
 
         assert!(board.make_move("d5d4").is_err());
@@ -310,6 +364,7 @@ use super::*;
             },
             white_turn: true,
             last_move: Move::try_from("d7d5").unwrap().to_last_move(Pieces::Pawn),
+            castle_state: CastleState::default(),
         };
 
         board.make_move("e5d6").unwrap();
@@ -344,6 +399,7 @@ use super::*;
             },
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default(),
         };
         board.make_move("b1c3").unwrap();
 
@@ -385,21 +441,21 @@ use super::*;
         let black_pawn = Move::to_position("f7");
         let black_king = Move::to_position("e8");
         let white_pieces = PieceBoard {
-                pawn_board: white_pawn,
-                knight_board: Bitboard::from(0),
-                king_board: white_king,
-                rook_board: white_rook,
-                bishop_board: Bitboard::from(0),
-                queen_board: Bitboard::from(0),
-            };
+            pawn_board: white_pawn,
+            knight_board: Bitboard::from(0),
+            king_board: white_king,
+            rook_board: white_rook,
+            bishop_board: Bitboard::from(0),
+            queen_board: Bitboard::from(0),
+        };
         let black_pieces = PieceBoard {
-                pawn_board: black_pawn,
-                knight_board: Bitboard::from(0),
-                rook_board: Bitboard::from(0),
-                king_board: black_king,
-                bishop_board: Bitboard::from(0),
-                queen_board: Bitboard::from(0),
-            };
+            pawn_board: black_pawn,
+            knight_board: Bitboard::from(0),
+            rook_board: Bitboard::from(0),
+            king_board: black_king,
+            bishop_board: Bitboard::from(0),
+            queen_board: Bitboard::from(0),
+        };
         let mut board = Board {
             white: white_pieces.combine_boards(),
             black: black_pieces.combine_boards(),
@@ -407,6 +463,7 @@ use super::*;
             black_pieces,
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default(),
         };
         board.make_move("a1a2").unwrap();
 
@@ -485,6 +542,7 @@ use super::*;
             },
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default(),
         };
         // blocked
         assert!(board.make_move("c1a3").is_err());
@@ -560,6 +618,7 @@ use super::*;
             },
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default(),
         };
         assert!(board.make_move("d1e3").is_err());
         assert!(board.make_move("d1h1").is_ok());
@@ -590,6 +649,7 @@ use super::*;
             },
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default(),
         };
         // cannot slide
         assert!(board.make_move("e1e5").is_err());
