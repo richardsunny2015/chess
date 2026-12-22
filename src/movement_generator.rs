@@ -28,6 +28,7 @@ fn attempt_move_generation(
         start_position,
         end_position,
         move_coord: MoveCoord::generate_coord(start_position, end_position),
+        promotion: None
     };
     let mut temp = board;
     if next_move.end_position.0 > 0 && temp.make_move(&next_move.to_string()).is_ok() {

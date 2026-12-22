@@ -1,11 +1,8 @@
 use crate::{
-    bitboard::Bitboard,
-    constants::{Pieces, RANK},
-    r#move::{
+    bitboard::Bitboard, castle_state::CastleState, constants::{BLACK_KING_START, BLACK_LEFT_ROOK_START, BLACK_RIGHT_ROOK_START, Pieces, RANK, WHITE_KING_START, WHITE_LEFT_ROOK_START, WHITE_RIGHT_ROOK_START}, r#move::{
         Coord, LastMove, Move, MoveCoord, generate_bishop_movement_board,
         generate_rook_movement_board,
-    },
-    pieceboard::PieceBoard,
+    }, pieceboard::PieceBoard,
 };
 use anyhow::{Result, bail, ensure};
 
@@ -18,6 +15,7 @@ pub struct Board {
 
     pub white_turn: bool,
     pub last_move: LastMove,
+    pub castle_state: CastleState
 }
 
 impl Board {
@@ -78,6 +76,7 @@ impl Board {
             start_position,
             end_position: _,
             move_coord: _,
+            promotion: _
         } = next_move;
         if start_position.0 & side_pieces.pawn_board.0 > 0 {
             Ok(Pieces::Pawn)
@@ -100,6 +99,7 @@ impl Board {
             start_position,
             end_position,
             move_coord,
+            promotion: _
         }: Move = next_move;
 
         let MoveCoord {
@@ -258,6 +258,7 @@ impl Board {
             start_position,
             end_position,
             move_coord,
+            promotion: _
         } = next_move;
 
         let piece = self.get_move_piece(next_move)?;
@@ -326,6 +327,14 @@ impl Board {
                     let mask = start_position | end_position;
                     *piece_board ^= mask;
                 }
+            }
+            Pieces::Rook => {
+                if is_take {
+                    ensure!(*opp & end_position != 0, "invalid taking move");
+                    *opp ^= end_position;
+                }
+                *piece_board ^= start_position | end_position;
+                self.castle_state.update_rook_state(self.white_turn, next_move);
             }
             _ => {
                 if is_take {
@@ -413,18 +422,18 @@ impl Default for Board {
         let white_pieces = PieceBoard {
             pawn_board: Bitboard::from(0b1111_1111) << RANK,
             knight_board: Bitboard::from(0b0100_0010),
-            king_board: Bitboard::from(0b0001_0000),
+            king_board: Bitboard::from(WHITE_KING_START),
             queen_board: Bitboard::from(0b0000_1000),
             bishop_board: Bitboard::from(0b0010_0100),
-            rook_board: Bitboard::from(0b1000_0001),
+            rook_board: Bitboard::from(WHITE_LEFT_ROOK_START | WHITE_RIGHT_ROOK_START),
         };
         let black_pieces = PieceBoard {
             pawn_board: Bitboard::from(0b1111_1111) << (RANK * 6),
             knight_board: Bitboard::from(0b0100_0010) << (RANK * 7),
-            king_board: Bitboard::from(0b0001_0000) << (RANK * 7),
+            king_board: Bitboard::from(BLACK_KING_START),
             queen_board: Bitboard::from(0b0000_1000) << (RANK * 7),
             bishop_board: Bitboard::from(0b0010_0100) << (RANK * 7),
-            rook_board: Bitboard::from(0b1000_0001) << (RANK * 7),
+            rook_board: Bitboard::from(BLACK_LEFT_ROOK_START | BLACK_RIGHT_ROOK_START),
         };
         let white = white_pieces.combine_boards();
         let black = black_pieces.combine_boards();
@@ -435,6 +444,7 @@ impl Default for Board {
             black_pieces,
             white_turn: true,
             last_move: Move::default().to_last_move(Pieces::Pawn),
+            castle_state: CastleState::default()
         }
     }
 }
@@ -489,6 +499,7 @@ fn rook_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> bool 
             start_position: rook,
             end_position: current_pieces.king_board,
             move_coord: MoveCoord::generate_coord(rook, current_pieces.king_board),
+            promotion: None
         };
         let move_coord = rook_move.move_coord;
         if move_coord.get_rank_diff() == 0 || move_coord.get_file_diff() == 0 {
@@ -511,6 +522,7 @@ fn bishop_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> boo
             start_position: bishop,
             end_position: current_pieces.king_board,
             move_coord: MoveCoord::generate_coord(bishop, current_pieces.king_board),
+            promotion: None
         };
         if bishop_move.move_coord.get_file_diff() == bishop_move.move_coord.get_rank_diff() {
             let movement_board = generate_bishop_movement_board(bishop_move);
@@ -532,6 +544,7 @@ fn knight_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> boo
             start_position: knight,
             end_position: king,
             move_coord: MoveCoord::generate_coord(knight, king),
+            promotion: None
         };
         let move_coord = knight_move.move_coord;
         let file_diff = move_coord.get_file_diff();
@@ -550,6 +563,7 @@ fn king_checks_king(current_pieces: PieceBoard, opp_pieces: PieceBoard) -> bool 
         start_position: opp_king,
         end_position: curr_king,
         move_coord: MoveCoord::generate_coord(opp_king, curr_king),
+        promotion: None
     };
     let move_coord = king_move.move_coord;
     let (rank_diff, file_diff) = (move_coord.get_rank_diff(), move_coord.get_file_diff());

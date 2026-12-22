@@ -2,6 +2,7 @@ pub(crate) mod board;
 mod constants;
 mod r#move;
 pub mod movement_generator;
+pub mod castle_state;
 pub(crate) mod pieceboard;
 use anyhow::{Result, anyhow};
 use rand::seq::IteratorRandom;
@@ -35,6 +36,7 @@ impl<'a> TryFrom<&'a str> for Move {
             start_position,
             end_position,
             move_coord,
+            promotion: None // change this
         })
     }
 }
@@ -114,8 +116,7 @@ fn main() -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use crate::{
-        bitboard::Bitboard, board::Board, constants::Pieces, r#move::LastMove,
-        pieceboard::PieceBoard,
+        bitboard::Bitboard, board::Board, castle_state::CastleState, constants::Pieces, r#move::LastMove, pieceboard::PieceBoard,
     };
 
     use super::*;
@@ -216,6 +217,7 @@ mod tests {
             },
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default()
         };
         assert!(board.make_move("e4e5").is_err());
         board.white_turn = false;
@@ -261,6 +263,7 @@ mod tests {
                 queen_board: Bitboard::from(0),
             },
             last_move: LastMove::default(),
+            castle_state: CastleState::default()
         };
 
         board.make_move("d5e4").unwrap();
@@ -317,6 +320,7 @@ mod tests {
             },
             white_turn: false,
             last_move: LastMove::default(),
+            castle_state: CastleState::default()
         };
 
         assert!(board.make_move("d5d4").is_err());
@@ -350,6 +354,7 @@ mod tests {
             },
             white_turn: true,
             last_move: Move::try_from("d7d5").unwrap().to_last_move(Pieces::Pawn),
+            castle_state: CastleState::default()
         };
 
         board.make_move("e5d6").unwrap();
@@ -384,6 +389,7 @@ mod tests {
             },
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default()
         };
         board.make_move("b1c3").unwrap();
 
@@ -447,6 +453,7 @@ mod tests {
             black_pieces,
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default()
         };
         board.make_move("a1a2").unwrap();
 
@@ -525,6 +532,7 @@ mod tests {
             },
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default()
         };
         // blocked
         assert!(board.make_move("c1a3").is_err());
@@ -600,6 +608,7 @@ mod tests {
             },
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default()
         };
         assert!(board.make_move("d1e3").is_err());
         assert!(board.make_move("d1h1").is_ok());
@@ -630,6 +639,7 @@ mod tests {
             },
             white_turn: true,
             last_move: LastMove::default(),
+            castle_state: CastleState::default()
         };
         // cannot slide
         assert!(board.make_move("e1e5").is_err());

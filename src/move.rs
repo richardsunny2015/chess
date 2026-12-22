@@ -63,6 +63,7 @@ pub struct Move {
     pub start_position: Bitboard,
     pub end_position: Bitboard,
     pub move_coord: MoveCoord,
+    pub promotion: Option<Pieces>
 }
 
 impl Move {
@@ -99,6 +100,7 @@ impl Default for Move {
                 end_rank: 0,
                 end_file: 0,
             },
+            promotion: None
         }
     }
 }
@@ -110,6 +112,7 @@ pub(crate) fn generate_bishop_movement_board(next_move: Move) -> Bitboard {
         start_position,
         end_position: _,
         move_coord,
+        promotion: _
     } = next_move;
     let MoveCoord {
         start_rank,
@@ -160,6 +163,7 @@ pub(crate) fn generate_rook_movement_board(next_move: Move) -> Bitboard {
         start_position,
         end_position: _,
         move_coord,
+        promotion: _
     } = next_move;
     let MoveCoord {
         start_rank,
